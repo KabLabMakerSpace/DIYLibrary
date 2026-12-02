@@ -76,10 +76,10 @@ C4Container
 
 ## Kiosk flow
 
-1. The idle screen asks the member to **scan their card**.
-2. The kiosk shows the member's name and current loans with due dates.
-3. The member **sets a book on the RFID reader**. If it's on loan to them, it's returned; otherwise it's borrowed with a due date (default 14 days).
-4. A confirmation screen shows the cover and due date. The session **logs out automatically** after 30 seconds of inactivity.
+1. The idle screen asks the member to **scan books**. Each book goes into a book bag, and a book can be removed before checkout.
+2. The member **scans their card** to borrow every book in the bag (default due date 14 days). An empty bag plus a card shows that member's current loans.
+3. Scanning a book that is already on loan to the signed-in member **returns** it.
+4. A confirmation screen shows the titles and due date. The session, including the bag, **logs out automatically** after 30 seconds of inactivity.
 
 ## Data model
 
@@ -169,7 +169,7 @@ dotnet run --project src/DIYLibrary.Web
 | `04B1C2D3E4F506` or ISBN `9780135957059` | The Pragmatic Programmer |
 | `04112233445566` or ISBN `9781680450262` | Make: Electronics |
 
-Scan a card, then a book tag. Scanning that same tag again returns the book. The session logs out after 30 seconds without input. Staff tools are at http://localhost:5000/Admin.
+Scan one or more book tags into the book bag, then scan a membership card to borrow them. With an empty bag, a card shows that member's loans, and scanning a book they already have returns it. The session, including the bag, logs out after 30 seconds without input. Staff tools are at http://localhost:5000/Admin.
 
 Create a production PIN hash (do not commit it):
 

@@ -187,10 +187,12 @@ public static class KioskSession
     public const string LastCode = "kiosk.lastCode";
     public const string LastCodeAt = "kiosk.lastCodeAt";
     public const string Heartbeat = "kiosk.heartbeat";
+    public const string Bag = "kiosk.bag";
 }
 
 public sealed class KioskUndo
 {
     public string Action { get; set; } = "";
     public long LoanId { get; set; }
+    public List<long> LoanIds { get; set; } = [];
 }

@@ -15,6 +15,7 @@ public sealed class KioskController : Controller
     private static readonly TimeSpan DuplicateWindow = TimeSpan.FromMilliseconds(400);
 
     private readonly IMemberRepository _members;
+    private readonly IBookRepository _books;
     private readonly ILoanRepository _loanRepository;
     private readonly ILoanService _loans;
     private readonly IEventRepository _events;
@@ -24,6 +25,7 @@ public sealed class KioskController : Controller
 
     public KioskController(
         IMemberRepository members,
+        IBookRepository books,
         ILoanRepository loanRepository,
         ILoanService loans,
         IEventRepository events,
@@ -32,6 +34,7 @@ public sealed class KioskController : Controller
         ILogger<KioskController> logger)
     {
         _members = members;
+        _books = books;
         _loanRepository = loanRepository;
         _loans = loans;
         _events = events;
@@ -70,17 +73,23 @@ public sealed class KioskController : Controller
 
         if (ScanCodes.IsMemberCard(normalized))
         {
-            return await SignInMemberAsync(normalized, cancellationToken);
+            return await FinishWithCardAsync(normalized, cancellationToken);
         }
 
-        if (!TryGetMemberId(out var memberId))
+        return await AddOrReturnBookAsync(normalized, cancellationToken);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult Remove(long bookId)
+    {
+        var bag = GetBag();
+        if (bag.Remove(bookId))
         {
-            SetFlash("Scan your membership card first. Book tags come after the card.", "error");
-            return RedirectToAction(nameof(Index));
+            SaveBag(bag);
+            SetFlash("Removed from your book bag.", "success");
         }
 
-        var result = await _loans.ToggleAsync(memberId, normalized, cancellationToken);
-        ApplyResult(result);
         return RedirectToAction(nameof(Index));
     }
 
@@ -108,7 +117,8 @@ public sealed class KioskController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        var result = await _loans.UndoAsync(memberId, undo.Action, undo.LoanId, cancellationToken);
+        var loanIds = undo.LoanIds.Count > 0 ? undo.LoanIds : [undo.LoanId];
+        var result = await _loans.UndoManyAsync(memberId, undo.Action, loanIds, cancellationToken);
         ApplyResult(result, allowUndo: false);
         return RedirectToAction(nameof(Index));
     }
@@ -130,13 +140,20 @@ public sealed class KioskController : Controller
     [ValidateAntiForgeryToken]
     public IActionResult Pulse()
     {
-        if (!TryGetMemberId(out var memberId))
+        var hasMember = TryGetMemberId(out var memberId);
+        var bag = GetBag();
+        if (!hasMember && bag.Count == 0)
         {
             return Unauthorized();
         }
 
         HttpContext.Session.SetString(KioskSession.Heartbeat, _time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture));
-        HttpContext.Session.SetString(KioskSession.MemberId, memberId.ToString(CultureInfo.InvariantCulture));
+        if (hasMember)
+        {
+            HttpContext.Session.SetString(KioskSession.MemberId, memberId.ToString(CultureInfo.InvariantCulture));
+        }
+
+        SaveBag(bag);
         return NoContent();
     }
 
@@ -149,12 +166,11 @@ public sealed class KioskController : Controller
         });
     }
 
-    private async Task<IActionResult> SignInMemberAsync(string barcode, CancellationToken cancellationToken)
+    private async Task<IActionResult> FinishWithCardAsync(string barcode, CancellationToken cancellationToken)
     {
         var member = await _members.GetByBarcodeAsync(barcode, cancellationToken);
         if (member is null)
         {
-            HttpContext.Session.Clear();
             _logger.LogInformation("Unknown membership card scanned.");
             SetFlash("Card not recognized. Ask a librarian to check the barcode.", "error");
             return RedirectToAction(nameof(Index));
@@ -162,15 +178,83 @@ public sealed class KioskController : Controller
 
         if (!member.IsActive)
         {
-            HttpContext.Session.Clear();
             SetFlash("This membership card is inactive.", "error");
             return RedirectToAction(nameof(Index));
         }
 
+        var bag = GetBag();
         HttpContext.Session.SetString(KioskSession.MemberId, member.Id.ToString(CultureInfo.InvariantCulture));
-        HttpContext.Session.Remove(KioskSession.Undo);
         await _events.AddAsync(LibraryEventType.MemberLogin, member.Id, null, "Card scanned at the kiosk.", _time.GetUtcNow(), cancellationToken);
-        SetFlash($"Hello, {member.Name}.", "success");
+
+        if (bag.Count == 0)
+        {
+            HttpContext.Session.Remove(KioskSession.Undo);
+            SetFlash($"Hello, {member.Name}. Scan a book you have out to return it.", "success");
+            return RedirectToAction(nameof(Index));
+        }
+
+        var checkout = await _loans.CheckoutBagAsync(member.Id, bag, cancellationToken);
+        if (!checkout.Succeeded)
+        {
+            SetFlash(checkout.Message, "error");
+            return RedirectToAction(nameof(Index));
+        }
+
+        var borrowedIds = checkout.Borrowed
+            .Where(item => item.Book is not null)
+            .Select(item => item.Book!.Id)
+            .ToHashSet();
+        SaveBag(bag.Where(id => !borrowedIds.Contains(id)).ToList());
+        ApplyCheckout(checkout);
+        return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<IActionResult> AddOrReturnBookAsync(string code, CancellationToken cancellationToken)
+    {
+        var matches = await _books.FindAllByScanCodeAsync(code, cancellationToken);
+        if (matches.Count == 0)
+        {
+            SetFlash("That tag or ISBN is not in the catalog.", "error");
+            return RedirectToAction(nameof(Index));
+        }
+
+        if (TryGetMemberId(out var memberId))
+        {
+            var mine = await _loanRepository.ListOpenByMemberAsync(memberId, cancellationToken);
+            var owned = matches.FirstOrDefault(book => mine.Any(loan => loan.BookId == book.Id));
+            if (owned is not null)
+            {
+                var returned = await _loans.ToggleAsync(memberId, owned.RfidTagId ?? code, cancellationToken);
+                ApplyResult(returned);
+                return RedirectToAction(nameof(Index));
+            }
+        }
+
+        var bag = GetBag();
+        var book = matches
+            .Where(item => item.Status == BookStatus.Available && !bag.Contains(item.Id))
+            .OrderBy(item => item.CopyNumber)
+            .FirstOrDefault();
+        if (book is null)
+        {
+            SetFlash(
+                matches.Any(item => bag.Contains(item.Id))
+                    ? "That book is already in your bag."
+                    : "This book is already checked out.",
+                "error");
+            return RedirectToAction(nameof(Index));
+        }
+
+        var open = await _loanRepository.GetOpenByBookIdAsync(book.Id, cancellationToken);
+        if (open is not null)
+        {
+            SetFlash("This book is already checked out.", "error");
+            return RedirectToAction(nameof(Index));
+        }
+
+        bag.Add(book.Id);
+        SaveBag(bag);
+        SetFlash($"Added {book.Title}.", "success");
         return RedirectToAction(nameof(Index));
     }
 
@@ -185,7 +269,9 @@ public sealed class KioskController : Controller
             ConfirmTitle = TempData["ConfirmTitle"] as string,
             ConfirmAuthor = TempData["ConfirmAuthor"] as string,
             ConfirmCover = TempData["ConfirmCover"] as string,
-            CanUndo = !string.IsNullOrEmpty(HttpContext.Session.GetString(KioskSession.Undo))
+            CanUndo = !string.IsNullOrEmpty(HttpContext.Session.GetString(KioskSession.Undo)),
+            Bag = await LoadBagAsync(cancellationToken),
+            ConfirmLines = ReadConfirmLines()
         };
 
         if (TempData["ConfirmDue"] is string dueRaw
@@ -204,6 +290,7 @@ public sealed class KioskController : Controller
         {
             HttpContext.Session.Clear();
             model.CanUndo = false;
+            model.Bag = [];
             return View("Index", model);
         }
 
@@ -245,9 +332,101 @@ public sealed class KioskController : Controller
         }
 
         var action = result.Action == LoanAction.Borrowed ? KioskUndoAction.Borrow : KioskUndoAction.Return;
+        RememberUndo(action, [result.Loan.Id]);
+    }
+
+    private void ApplyCheckout(BagCheckoutResult checkout)
+    {
+        SetFlash(checkout.Message, "success");
+        var lines = checkout.Borrowed
+            .Where(item => item.Book is not null && item.Loan is not null)
+            .Select(item => new CheckoutLine
+            {
+                Title = item.Book!.Title,
+                Author = item.Book.Author,
+                CoverUrl = CoverUrls.IsHttp(item.Book.CoverUrl) ? item.Book.CoverUrl : null,
+                DueAt = item.Loan!.DueAt
+            })
+            .ToList();
+        TempData["ConfirmAction"] = LoanAction.Borrowed.ToString();
+        TempData["ConfirmLines"] = JsonSerializer.Serialize(lines, JsonOptions);
+        if (lines.Count == 1)
+        {
+            TempData["ConfirmTitle"] = lines[0].Title;
+            TempData["ConfirmAuthor"] = lines[0].Author;
+            TempData["ConfirmCover"] = lines[0].CoverUrl;
+            TempData["ConfirmDue"] = lines[0].DueAt.ToString("O", CultureInfo.InvariantCulture);
+        }
+
+        var loanIds = checkout.Borrowed.Where(item => item.Loan is not null).Select(item => item.Loan!.Id).ToList();
+        RememberUndo(KioskUndoAction.Borrow, loanIds);
+    }
+
+    private void RememberUndo(string action, IReadOnlyList<long> loanIds)
+    {
         HttpContext.Session.SetString(
             KioskSession.Undo,
-            JsonSerializer.Serialize(new KioskUndo { Action = action, LoanId = result.Loan.Id }, JsonOptions));
+            JsonSerializer.Serialize(new KioskUndo
+            {
+                Action = action,
+                LoanId = loanIds.FirstOrDefault(),
+                LoanIds = loanIds.ToList()
+            }, JsonOptions));
+    }
+
+    private List<long> GetBag()
+    {
+        var raw = HttpContext.Session.GetString(KioskSession.Bag);
+        if (string.IsNullOrEmpty(raw))
+        {
+            return [];
+        }
+
+        return JsonSerializer.Deserialize<List<long>>(raw, JsonOptions) ?? [];
+    }
+
+    private void SaveBag(IReadOnlyList<long> bookIds)
+    {
+        if (bookIds.Count == 0)
+        {
+            HttpContext.Session.Remove(KioskSession.Bag);
+            return;
+        }
+
+        HttpContext.Session.SetString(KioskSession.Bag, JsonSerializer.Serialize(bookIds, JsonOptions));
+    }
+
+    private async Task<IReadOnlyList<BagItem>> LoadBagAsync(CancellationToken cancellationToken)
+    {
+        var items = new List<BagItem>();
+        foreach (var bookId in GetBag())
+        {
+            var book = await _books.GetByIdAsync(bookId, cancellationToken);
+            if (book is null)
+            {
+                continue;
+            }
+
+            items.Add(new BagItem
+            {
+                BookId = book.Id,
+                Title = book.Title,
+                Author = book.Author,
+                CoverUrl = book.CoverUrl
+            });
+        }
+
+        return items;
+    }
+
+    private List<CheckoutLine> ReadConfirmLines()
+    {
+        if (TempData["ConfirmLines"] is not string raw || string.IsNullOrWhiteSpace(raw))
+        {
+            return [];
+        }
+
+        return JsonSerializer.Deserialize<List<CheckoutLine>>(raw, JsonOptions) ?? [];
     }
 
     private void SetFlash(string message, string kind)

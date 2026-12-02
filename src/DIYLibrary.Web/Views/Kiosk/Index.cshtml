@@ -1,7 +1,13 @@
 @model KioskViewModel
 @{
     var signedIn = Model.Member is not null;
-    var prompt = signedIn ? "Set a book on the reader" : "Scan your membership card";
+    var hasBag = Model.Bag.Count > 0;
+    var prompt = hasBag
+        ? "Scan your membership card to check out"
+        : signedIn
+            ? "Scan a book to return it"
+            : "Scan a book";
+    var placeholder = hasBag ? "Member card, or another book" : "Book tag or ISBN";
 }
 
 <div class="kiosk-main">
@@ -20,14 +26,19 @@
         }
     </div>
 
-    @if (!signedIn)
+    @if (!signedIn && !hasBag)
     {
         <div class="text-center d-flex flex-column align-items-center justify-content-center py-3">
             <i class="bi bi-upc-scan text-success kiosk-icon" aria-hidden="true"></i>
-            <h1 class="pulse-text display-3 fw-bold m-4">Scan your card</h1>
-            <p class="fs-4 mb-2">Hold your membership card under the barcode scanner.</p>
-            <p class="fs-5">Cards start with M-. Then set a book on the RFID reader. If it is already on loan to you, it is returned.</p>
+            <h1 class="pulse-text display-3 fw-bold m-4">Scan a book</h1>
+            <p class="fs-4 mb-2">Each book goes into your book bag.</p>
+            <p class="fs-5">When you are done, scan your membership card to check them out.</p>
         </div>
+    }
+    else if (hasBag)
+    {
+        <h1 class="pulse-text display-4 fw-bold mb-3">Scan your card</h1>
+        <p class="fs-4">Your book bag is ready. Scan your membership card to borrow these books.</p>
     }
     else
     {
@@ -39,7 +50,29 @@
         var bannerClass = Model.FlashKind == "error" ? "text-danger border-danger" : "text-success border-success";
         <div class="confirm-card border border-3 rounded-3 p-3 mb-4 @bannerClass" role="status" aria-live="polite">
             <p class="fs-2 fw-bold mb-2">@Model.FlashMessage</p>
-            @if (!string.IsNullOrEmpty(Model.ConfirmTitle))
+            @if (Model.ConfirmLines.Count > 0)
+            {
+                <div class="text-dark">
+                    @foreach (var line in Model.ConfirmLines)
+                    {
+                        <div class="d-flex gap-3 align-items-center mb-3">
+                            @if (CoverUrls.IsHttp(line.CoverUrl))
+                            {
+                                <img class="confirm-cover rounded" src="@line.CoverUrl" alt="" />
+                            }
+                            <div>
+                                <p class="fs-3 fw-bold mb-0">@line.Title</p>
+                                @if (!string.IsNullOrEmpty(line.Author))
+                                {
+                                    <p class="fs-5 mb-0">@line.Author</p>
+                                }
+                                <p class="fs-5 mb-0">Due @LibraryClock.DueLabel(line.DueAt)</p>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+            else if (!string.IsNullOrEmpty(Model.ConfirmTitle))
             {
                 <div class="d-flex gap-3 align-items-center text-dark mb-3">
                     @if (CoverUrls.IsHttp(Model.ConfirmCover))
@@ -69,12 +102,31 @@
         </div>
     }
 
+    @if (hasBag)
+    {
+        <h2 class="fs-2 fw-bold">Book bag <span class="badge rounded-pill bg-danger">@Model.Bag.Count</span></h2>
+        @foreach (var item in Model.Bag)
+        {
+            <div class="loan-row d-flex justify-content-between align-items-center gap-3 py-3">
+                <div>
+                    <p class="fs-3 fw-bold mb-0">@item.Title</p>
+                    <p class="fs-5 mb-0">@(item.Author ?? "Unknown author")</p>
+                </div>
+                <form method="post" asp-action="Remove">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="bookId" value="@item.BookId" />
+                    <button class="btn btn-danger rounded-3 fw-bold fs-4" type="submit">Remove</button>
+                </form>
+            </div>
+        }
+    }
+
     @if (signedIn)
     {
-        <h2 class="fs-2 fw-bold">Your loans</h2>
+        <h2 class="fs-2 fw-bold mt-3">Your loans</h2>
         @if (Model.Loans.Count == 0)
         {
-            <p class="fs-4">Nothing checked out. Set a book on the reader to borrow it.</p>
+            <p class="fs-4">Nothing checked out.</p>
         }
         else
         {
@@ -115,7 +167,7 @@
                spellcheck="false"
                maxlength="128"
                autofocus
-               placeholder="@(signedIn ? "Book tag or ISBN" : "Card or book tag")" />
+               placeholder="@placeholder" />
         <button class="btn btn-warning rounded-3 fw-bold fs-2 px-4 border border-white border-2" type="submit">Go</button>
     </div>
 </form>

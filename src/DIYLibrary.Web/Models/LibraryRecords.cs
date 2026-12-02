@@ -116,10 +116,28 @@ public sealed class LoanResult
     public static LoanResult Fail(string message) => new() { Succeeded = false, Message = message };
 }
 
+public sealed class BagItem
+{
+    public long BookId { get; set; }
+    public string Title { get; set; } = "";
+    public string? Author { get; set; }
+    public string? CoverUrl { get; set; }
+}
+
+public sealed class CheckoutLine
+{
+    public string Title { get; set; } = "";
+    public string? Author { get; set; }
+    public string? CoverUrl { get; set; }
+    public DateTimeOffset DueAt { get; set; }
+}
+
 public sealed class KioskViewModel
 {
     public Member? Member { get; set; }
     public IReadOnlyList<OpenLoanSummary> Loans { get; set; } = [];
+    public IReadOnlyList<BagItem> Bag { get; set; } = [];
+    public IReadOnlyList<CheckoutLine> ConfirmLines { get; set; } = [];
     public string? FlashMessage { get; set; }
     public string FlashKind { get; set; } = "info";
     public string? ConfirmAction { get; set; }
@@ -129,6 +147,8 @@ public sealed class KioskViewModel
     public DateTimeOffset? ConfirmDue { get; set; }
     public bool CanUndo { get; set; }
     public int TimeoutSeconds { get; set; } = 30;
+
+    public bool HoldSession => Member is not null || Bag.Count > 0;
 }
 
 public sealed class DashboardViewModel

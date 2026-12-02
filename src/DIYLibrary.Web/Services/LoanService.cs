@@ -7,8 +7,23 @@ namespace DIYLibrary.Web.Services;
 public interface ILoanService
 {
     Task<LoanResult> ToggleAsync(long memberId, string code, CancellationToken cancellationToken = default);
+    Task<BagCheckoutResult> CheckoutBagAsync(long memberId, IReadOnlyList<long> bookIds, CancellationToken cancellationToken = default);
     Task<LoanResult> UndoAsync(long memberId, string action, long loanId, CancellationToken cancellationToken = default);
+    Task<LoanResult> UndoManyAsync(long memberId, string action, IReadOnlyList<long> loanIds, CancellationToken cancellationToken = default);
     Task<LoanResult> ForceReturnAsync(long loanId, CancellationToken cancellationToken = default);
+}
+
+public sealed class BagCheckoutResult
+{
+    public bool Succeeded { get; init; }
+    public string Message { get; init; } = "";
+    public IReadOnlyList<LoanResult> Borrowed { get; init; } = [];
+    public IReadOnlyList<string> Problems { get; init; } = [];
+
+    public static BagCheckoutResult Ok(string message, IReadOnlyList<LoanResult> borrowed, IReadOnlyList<string> problems) =>
+        new() { Succeeded = true, Message = message, Borrowed = borrowed, Problems = problems };
+
+    public static BagCheckoutResult Fail(string message) => new() { Succeeded = false, Message = message };
 }
 
 public sealed class LoanService : ILoanService
@@ -91,6 +106,98 @@ public sealed class LoanService : ILoanService
         }
 
         return await ReturnAsync(member, book, open, cancellationToken);
+    }
+
+    public async Task<BagCheckoutResult> CheckoutBagAsync(long memberId, IReadOnlyList<long> bookIds, CancellationToken cancellationToken = default)
+    {
+        if (bookIds.Count == 0)
+        {
+            return BagCheckoutResult.Fail("Your book bag is empty. Scan a book first.");
+        }
+
+        var member = await _members.GetByIdAsync(memberId, cancellationToken);
+        if (member is null)
+        {
+            return BagCheckoutResult.Fail("Scan your membership card first.");
+        }
+
+        if (!member.IsActive)
+        {
+            return BagCheckoutResult.Fail("This membership is inactive.");
+        }
+
+        var borrowed = new List<LoanResult>();
+        var problems = new List<string>();
+        foreach (var bookId in bookIds.Distinct())
+        {
+            var book = await _books.GetByIdAsync(bookId, cancellationToken);
+            if (book is null)
+            {
+                problems.Add("A book in the bag is no longer in the catalog.");
+                continue;
+            }
+
+            var open = await _loans.GetOpenByBookIdAsync(book.Id, cancellationToken);
+            if (open is not null)
+            {
+                problems.Add($"{book.Title} is already checked out.");
+                continue;
+            }
+
+            var result = await BorrowAsync(member, book, cancellationToken);
+            if (result.Succeeded)
+            {
+                borrowed.Add(result);
+            }
+            else
+            {
+                problems.Add($"{book.Title} is already checked out.");
+            }
+        }
+
+        if (borrowed.Count == 0)
+        {
+            return BagCheckoutResult.Fail(problems.FirstOrDefault() ?? "Nothing in the bag could be borrowed.");
+        }
+
+        var due = borrowed[0].Loan!.DueAt;
+        var message = borrowed.Count == 1
+            ? $"Borrowed. Due {LibraryClock.DueLabel(due)}."
+            : $"Borrowed {borrowed.Count} books. Due {LibraryClock.DueLabel(due)}.";
+        if (problems.Count > 0)
+        {
+            message += " " + string.Join(" ", problems);
+        }
+
+        return BagCheckoutResult.Ok(message, borrowed, problems);
+    }
+
+    public async Task<LoanResult> UndoManyAsync(long memberId, string action, IReadOnlyList<long> loanIds, CancellationToken cancellationToken = default)
+    {
+        if (loanIds.Count == 0)
+        {
+            return LoanResult.Fail("There is nothing to undo.");
+        }
+
+        LoanResult? last = null;
+        foreach (var loanId in loanIds.Distinct())
+        {
+            var result = await UndoAsync(memberId, action, loanId, cancellationToken);
+            if (result.Succeeded)
+            {
+                last = result;
+            }
+        }
+
+        if (last?.Book is null || last.Loan is null)
+        {
+            return LoanResult.Fail("There is nothing to undo.");
+        }
+
+        var message = action == KioskUndoAction.Borrow && loanIds.Count > 1
+            ? "Checkout undone. Those books are back on the shelf."
+            : last.Message;
+        return LoanResult.Ok(LoanAction.Undone, message, last.Book, last.Loan);
     }
 
     public async Task<LoanResult> UndoAsync(long memberId, string action, long loanId, CancellationToken cancellationToken = default)

@@ -26,21 +26,98 @@ public sealed class KioskFlowTests : IAsyncDisposable
         });
 
         var home = await client.GetStringAsync("/");
-        Assert.Contains("Scan your card", home, StringComparison.Ordinal);
+        Assert.Contains("Scan a book", home, StringComparison.Ordinal);
 
-        var signedIn = await PostScanAsync(client, home, SampleCatalog.AdaBarcode);
-        Assert.Contains(SampleCatalog.AdaName, signedIn, StringComparison.Ordinal);
-        Assert.Contains("Hello, Ada Lovelace.", signedIn, StringComparison.Ordinal);
+        var one = await PostScanAsync(client, home, SampleCatalog.NormanRfid);
+        Assert.Contains("Book bag", one, StringComparison.Ordinal);
+        Assert.Contains(SampleCatalog.NormanTitle, one, StringComparison.Ordinal);
 
-        var borrowed = await PostScanAsync(client, signedIn, SampleCatalog.NormanRfid);
-        Assert.Contains("Borrowed.", borrowed, StringComparison.Ordinal);
+        await Task.Delay(TimeSpan.FromMilliseconds(600));
+        var bag = await PostScanAsync(client, one, SampleCatalog.PragRfid);
+        Assert.Contains(SampleCatalog.PragTitle, bag, StringComparison.Ordinal);
+        Assert.Contains("Scan your card", bag, StringComparison.Ordinal);
+
+        await Task.Delay(TimeSpan.FromMilliseconds(600));
+        var borrowed = await PostScanAsync(client, bag, SampleCatalog.AdaBarcode);
+        Assert.Contains("Borrowed 2 books.", borrowed, StringComparison.Ordinal);
         Assert.Contains(SampleCatalog.NormanTitle, borrowed, StringComparison.Ordinal);
+        Assert.Contains(SampleCatalog.PragTitle, borrowed, StringComparison.Ordinal);
         Assert.Contains("Undo", borrowed, StringComparison.Ordinal);
 
         await Task.Delay(TimeSpan.FromMilliseconds(600));
         var returned = await PostScanAsync(client, borrowed, SampleCatalog.NormanRfid);
         Assert.Contains("Returned. Thank you.", returned, StringComparison.Ordinal);
-        Assert.DoesNotContain("Due", ExtractLoans(returned), StringComparison.Ordinal);
+        Assert.Contains(SampleCatalog.PragTitle, returned, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Unknown_book_and_checked_out_book_stay_out_of_the_bag()
+    {
+        var borrower = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = true,
+            HandleCookies = true
+        });
+        var home = await borrower.GetStringAsync("/");
+        var bag = await PostScanAsync(borrower, home, SampleCatalog.MakeRfid);
+        await Task.Delay(TimeSpan.FromMilliseconds(600));
+        await PostScanAsync(borrower, bag, SampleCatalog.AdaBarcode);
+
+        var other = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = true,
+            HandleCookies = true
+        });
+        var start = await other.GetStringAsync("/");
+        var unknown = await PostScanAsync(other, start, "04DOESNOTEXIST");
+        Assert.Contains("not in the catalog", unknown, StringComparison.Ordinal);
+
+        await Task.Delay(TimeSpan.FromMilliseconds(600));
+        var taken = await PostScanAsync(other, unknown, SampleCatalog.MakeRfid);
+        Assert.Contains("already checked out", taken, StringComparison.Ordinal);
+        Assert.DoesNotContain("Book bag", taken, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Unknown_card_keeps_the_bag_and_logout_clears_it()
+    {
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = true,
+            HandleCookies = true
+        });
+        var home = await client.GetStringAsync("/");
+        var bag = await PostScanAsync(client, home, SampleCatalog.NormanRfid);
+        await Task.Delay(TimeSpan.FromMilliseconds(600));
+        var rejected = await PostScanAsync(client, bag, "M-9999");
+        Assert.Contains("Card not recognized", rejected, StringComparison.Ordinal);
+        Assert.Contains(SampleCatalog.NormanTitle, rejected, StringComparison.Ordinal);
+
+        await client.GetAsync("/Kiosk/Logout");
+        var cleared = await client.GetStringAsync("/");
+        Assert.DoesNotContain(SampleCatalog.NormanTitle, cleared, StringComparison.Ordinal);
+        Assert.Contains("Scan a book", cleared, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Remove_drops_a_book_from_the_bag()
+    {
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = true,
+            HandleCookies = true
+        });
+        var home = await client.GetStringAsync("/");
+        var bag = await PostScanAsync(client, home, SampleCatalog.NormanRfid);
+        var bookId = Regex.Match(bag, "name=\"bookId\" value=\"(\\d+)\"").Groups[1].Value;
+        Assert.False(string.IsNullOrEmpty(bookId));
+
+        var removed = await PostFormAsync(client, "/Kiosk/Remove", bag, new Dictionary<string, string>
+        {
+            ["bookId"] = bookId
+        });
+        Assert.Contains("Removed from your book bag.", removed, StringComparison.Ordinal);
+        Assert.DoesNotContain(SampleCatalog.NormanTitle, removed, StringComparison.Ordinal);
     }
 
     [Fact]

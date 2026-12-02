@@ -89,9 +89,9 @@
     });
   }
 
-  var memberId = document.body.dataset.memberId;
+  var holdSession = document.body.dataset.holdSession;
   var timeoutSeconds = Number(document.body.dataset.timeoutSeconds || "0");
-  if (memberId && timeoutSeconds > 0) {
+  if (holdSession && timeoutSeconds > 0) {
     var idleTimer = 0;
     var lastPulse = 0;
     var resetIdle = function () {

@@ -125,6 +125,35 @@ public sealed class LoanServiceTests
     }
 
     [Fact]
+    public async Task Checkout_bag_borrows_every_available_book_and_skips_one_already_out()
+    {
+        using var library = new TestLibrary();
+        var ada = await library.AddMemberAsync("Ada Lovelace", "M-1001");
+        var grace = await library.AddMemberAsync("Grace Hopper", "M-1002");
+        var first = await library.AddBookAsync("One", null, "04BAG000000001");
+        var second = await library.AddBookAsync("Two", null, "04BAG000000002");
+        var taken = await library.AddBookAsync("Taken", null, "04BAG000000003");
+        await library.Loans.ToggleAsync(grace.Id, taken.RfidTagId!);
+
+        var result = await library.Loans.CheckoutBagAsync(ada.Id, [first.Id, second.Id, taken.Id]);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(2, result.Borrowed.Count);
+        Assert.Contains("Borrowed 2 books.", result.Message);
+        Assert.Contains("Taken is already checked out.", result.Message);
+        Assert.NotNull(await library.LoanRepository.GetOpenByBookIdAsync(first.Id));
+        Assert.NotNull(await library.LoanRepository.GetOpenByBookIdAsync(second.Id));
+
+        var undone = await library.Loans.UndoManyAsync(
+            ada.Id,
+            KioskUndoAction.Borrow,
+            result.Borrowed.Select(item => item.Loan!.Id).ToArray());
+        Assert.True(undone.Succeeded);
+        Assert.Null(await library.LoanRepository.GetOpenByBookIdAsync(first.Id));
+        Assert.Null(await library.LoanRepository.GetOpenByBookIdAsync(second.Id));
+    }
+
+    [Fact]
     public async Task Staff_can_force_return_an_open_loan()
     {
         using var library = new TestLibrary();
