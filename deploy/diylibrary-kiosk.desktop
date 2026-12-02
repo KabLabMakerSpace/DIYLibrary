@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=DIYLibrary Kiosk
+Comment=Full-screen lending kiosk
+Exec=/opt/diylibrary/kiosk-browser.sh
+Terminal=false
+X-GNOME-Autostart-enabled=true

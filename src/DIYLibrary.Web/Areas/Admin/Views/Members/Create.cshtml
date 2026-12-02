@@ -1,0 +1,31 @@
+@model MemberForm
+@{
+    ViewData["Title"] = "Add member";
+}
+
+<h1 class="mb-3">Add member</h1>
+<form method="post">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+    <div class="mb-3">
+        <label class="form-label" asp-for="Name"></label>
+        <input class="form-control" asp-for="Name" />
+        <span class="text-danger" asp-validation-for="Name"></span>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" asp-for="CardBarcode"></label>
+        <input class="form-control" asp-for="CardBarcode" placeholder="M-1003" autocomplete="off" />
+        <span class="text-danger" asp-validation-for="CardBarcode"></span>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" asp-for="Email"></label>
+        <input class="form-control" asp-for="Email" />
+        <span class="text-danger" asp-validation-for="Email"></span>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" asp-for="Phone"></label>
+        <input class="form-control" asp-for="Phone" />
+    </div>
+    <button class="btn btn-dark" type="submit">Save member</button>
+    <a class="btn btn-link" asp-action="Index">Cancel</a>
+</form>

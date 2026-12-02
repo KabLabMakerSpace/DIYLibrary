@@ -1,0 +1,24 @@
+@{
+    var member = (ViewData.Model as KioskViewModel)?.Member;
+    var timeout = (ViewData.Model as KioskViewModel)?.TimeoutSeconds ?? 30;
+    var flashKind = (ViewData.Model as KioskViewModel)?.FlashKind ?? "";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DIYLibrary</title>
+    <link rel="stylesheet" href="~/css/kiosk.css" asp-append-version="true" />
+</head>
+<body class="kiosk"
+      data-member-id="@(member?.Id.ToString() ?? "")"
+      data-timeout-seconds="@timeout"
+      data-logout-url="@Url.Action("Logout", "Kiosk")"
+      data-pulse-url="@Url.Action("Pulse", "Kiosk")"
+      data-flash-kind="@flashKind">
+    @RenderBody()
+    <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
+    <script src="~/js/scan.js" asp-append-version="true"></script>
+</body>
+</html>

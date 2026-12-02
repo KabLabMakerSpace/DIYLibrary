@@ -1,0 +1,123 @@
+@model KioskViewModel
+@{
+    var signedIn = Model.Member is not null;
+    var prompt = signedIn ? "Set a book on the reader" : "Scan your membership card";
+}
+
+<header class="top">
+    <div>
+        <p class="brand">DIYLibrary</p>
+        <h1>@(signedIn ? $"Hello, {Model.Member!.Name}" : "Scan your card")</h1>
+    </div>
+    <div class="top-actions">
+        @if (signedIn)
+        {
+            <form method="post" asp-action="Logout">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="secondary">Log out</button>
+            </form>
+        }
+        else
+        {
+            <a class="secondary staff" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">Staff</a>
+        }
+    </div>
+</header>
+
+<main class="stage">
+    @if (!string.IsNullOrEmpty(Model.FlashMessage))
+    {
+        <div class="banner @Model.FlashKind" role="status" aria-live="polite">
+            <p class="banner-title">@Model.FlashMessage</p>
+            @if (!string.IsNullOrEmpty(Model.ConfirmTitle))
+            {
+                <div class="confirm">
+                    @if (CoverUrls.IsHttp(Model.ConfirmCover))
+                    {
+                        <img src="@Model.ConfirmCover" alt="" />
+                    }
+                    <div>
+                        <p class="book-title">@Model.ConfirmTitle</p>
+                        @if (!string.IsNullOrEmpty(Model.ConfirmAuthor))
+                        {
+                            <p class="muted">@Model.ConfirmAuthor</p>
+                        }
+                        @if (Model.ConfirmDue is DateTimeOffset due)
+                        {
+                            <p>Due @LibraryClock.DueLabel(due)</p>
+                        }
+                    </div>
+                </div>
+            }
+            @if (Model.CanUndo)
+            {
+                <form method="post" asp-action="Undo">
+                    @Html.AntiForgeryToken()
+                    <button type="submit">Undo</button>
+                </form>
+            }
+        </div>
+    }
+
+    @if (signedIn)
+    {
+        <section>
+            <h2>Your loans</h2>
+            @if (Model.Loans.Count == 0)
+            {
+                <p class="muted">Nothing checked out. Set a book on the reader to borrow it.</p>
+            }
+            else
+            {
+                <ul class="loans">
+                    @foreach (var loan in Model.Loans)
+                    {
+                        var overdue = loan.IsOverdue(DateTimeOffset.UtcNow);
+                        <li class="@(overdue ? "overdue" : "")">
+                            <div>
+                                <p class="book-title">@loan.Title</p>
+                                <p class="muted">@(loan.Author ?? "Unknown author")</p>
+                            </div>
+                            <p class="due">
+                                @if (overdue)
+                                {
+                                    <span>Overdue</span>
+                                }
+                                Due @LibraryClock.DueLabel(loan.DueAt)
+                            </p>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    }
+    else
+    {
+        <section class="idle-copy">
+            <p>Hold your membership card under the barcode scanner.</p>
+            <p class="muted">Cards start with M-. Then set a book on the RFID reader. If it is already on loan to you, it is returned.</p>
+        </section>
+    }
+</main>
+
+<form class="scan-bar" method="post" asp-action="Scan" data-scan-form>
+    @Html.AntiForgeryToken()
+    <label for="code">@prompt</label>
+    <div class="scan-row">
+        <input id="code"
+               name="code"
+               type="text"
+               data-scan-input
+               autocomplete="off"
+               autocapitalize="off"
+               spellcheck="false"
+               maxlength="128"
+               autofocus
+               placeholder="@(signedIn ? "Book tag or ISBN" : "Card or book tag")" />
+        <button type="submit">Go</button>
+    </div>
+</form>
+
+<noscript>
+    <p class="noscript">JavaScript is off. The scanner still works if this box is focused: scan, then press Go. The screen will not log out by itself.</p>
+</noscript>

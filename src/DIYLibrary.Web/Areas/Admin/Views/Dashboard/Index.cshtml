@@ -1,0 +1,31 @@
+@model DashboardViewModel
+@{
+    ViewData["Title"] = "Overview";
+}
+
+<h1 class="mb-3">Overview</h1>
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Members</div><div class="fs-2">@Model.MemberCount</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Books</div><div class="fs-2">@Model.BookCount</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Open loans</div><div class="fs-2">@Model.OpenLoanCount</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Overdue</div><div class="fs-2">@Model.OverdueCount</div></div></div></div>
+</div>
+
+<h2 class="h4">Recent activity</h2>
+@if (Model.RecentEvents.Count == 0)
+{
+    <p>No events yet.</p>
+}
+else
+{
+    <ul class="list-group">
+        @foreach (var item in Model.RecentEvents)
+        {
+            <li class="list-group-item">
+                <strong>@item.Type</strong>
+                <span class="text-muted">@item.Timestamp.ToLocalTime().ToString("g")</span>
+                <div>@item.Details</div>
+            </li>
+        }
+    </ul>
+}

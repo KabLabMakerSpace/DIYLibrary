@@ -1,0 +1,30 @@
+@model PinForm
+@{
+    ViewData["Title"] = "Staff PIN";
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Staff PIN - DIYLibrary</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="admin-body">
+    <main class="container py-5" style="max-width: 32rem;">
+        <h1 class="mb-3">Staff PIN</h1>
+        <p class="text-muted">This area manages books, members, and loans. It is limited to the kiosk and the local network.</p>
+        <form method="post" asp-area="Admin" asp-controller="Account" asp-action="Login">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
+            <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+            <label class="form-label" asp-for="Pin"></label>
+            <input class="form-control mb-3" asp-for="Pin" inputmode="numeric" autocomplete="off" autofocus />
+            <button class="btn btn-dark w-100" type="submit">Unlock</button>
+        </form>
+        <p class="mt-4"><a href="/">Back to the kiosk</a></p>
+    </main>
+</body>
+</html>

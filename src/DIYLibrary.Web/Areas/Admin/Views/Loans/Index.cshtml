@@ -1,0 +1,60 @@
+@model IReadOnlyList<OpenLoanSummary>
+@{
+    ViewData["Title"] = "Open loans";
+    var now = ViewData["Now"] is DateTimeOffset stamp ? stamp : DateTimeOffset.UtcNow;
+}
+
+<h1 class="mb-3">Open loans</h1>
+@if (ViewData["Flash"] is string flash)
+{
+    <p class="admin-flash">@flash</p>
+}
+@if (Model.Count == 0)
+{
+    <p>Nothing is checked out.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr>
+                    <th>Book</th>
+                    <th>Member</th>
+                    <th>Due</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var loan in Model)
+                {
+                    var overdue = loan.IsOverdue(now);
+                    <tr>
+                        <td>
+                            @loan.Title
+                            @if (!string.IsNullOrEmpty(loan.Author))
+                            {
+                                <div class="text-muted">@loan.Author</div>
+                            }
+                        </td>
+                        <td>@loan.MemberName</td>
+                        <td>
+                            @LibraryClock.DueLabel(loan.DueAt)
+                            @if (overdue)
+                            {
+                                <div><strong>Overdue</strong></div>
+                            }
+                        </td>
+                        <td>
+                            <form method="post" asp-action="Return">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@loan.LoanId" />
+                                <button class="btn btn-outline-dark" type="submit">Mark returned</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

@@ -1,0 +1,23 @@
+.admin-body {
+  background: #f6f3ee;
+}
+
+.admin-body .btn,
+.admin-body .form-control {
+  min-height: 48px;
+  font-size: 1.05rem;
+}
+
+.admin-body .navbar .nav-link,
+.admin-body .navbar .navbar-brand {
+  font-size: 1.05rem;
+  padding-top: 0.7rem;
+  padding-bottom: 0.7rem;
+}
+
+.admin-flash {
+  border: 2px solid #1c1612;
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+  background: #e4f5e8;
+}

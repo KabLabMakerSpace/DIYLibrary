@@ -2,6 +2,8 @@
 
 A self-service book lending kiosk for the KabLab MakerSpace, built on a Raspberry Pi 5 with a touchscreen. Members scan their barcode membership card, set an RFID-tagged book on the reader, and tap to borrow or return — no staff needed.
 
+The design is written up in [docs/DESIGN.md](docs/DESIGN.md).
+
 ## Features
 
 - **Self-service checkout and return** on a touch-friendly kiosk screen
@@ -144,18 +146,50 @@ tests/DIYLibrary.Tests/
 deploy/                   systemd unit, kiosk autostart, setup script
 ```
 
-## Getting started (planned)
+## Getting started
+
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ```bash
-# Development
-dotnet restore
-dotnet run --project src/DIYLibrary.Web   # applies SQL migrations on startup
-
-# Publish for the Pi
-dotnet publish src/DIYLibrary.Web -c Release -r linux-arm64 --self-contained -o publish
+dotnet restore DIYLibrary.slnx
+dotnet test DIYLibrary.slnx
+dotnet run --project src/DIYLibrary.Web
 ```
 
-On the Pi, install the `deploy/diylibrary.service` systemd unit and set Chromium to open `http://localhost:5000` in kiosk mode on boot.
+`dotnet run` applies the SQL migrations on startup. Open http://localhost:5000. In Development the database is `src/DIYLibrary.Web/data/library.db`, and the app seeds two members and three books. The staff PIN is `1234` (development only; Production refuses a plaintext PIN).
+
+| Card | Member |
+| --- | --- |
+| M-1001 | Ada Lovelace |
+| M-1002 | Grace Hopper |
+
+| Scan | Book |
+| --- | --- |
+| `04A1B2C3D4E5F6` or ISBN `9780465050659` | The Design of Everyday Things |
+| `04B1C2D3E4F506` or ISBN `9780135957059` | The Pragmatic Programmer |
+| `04112233445566` or ISBN `9781680450262` | Make: Electronics |
+
+Scan a card, then a book tag. Scanning that same tag again returns the book. The session logs out after 30 seconds without input. Staff tools are at http://localhost:5000/Admin.
+
+Create a production PIN hash (do not commit it):
+
+```bash
+dotnet run --project src/DIYLibrary.Web -- --hash-pin "your-pin"
+```
+
+Publish a self-contained build for the Pi:
+
+```bash
+dotnet publish src/DIYLibrary.Web -c Release -r linux-arm64 --self-contained true -o publish
+```
+
+Copy `publish/` and `deploy/` to the Pi, put the hash in `appsettings.Production.json` (see `deploy/appsettings.Production.example.json`), then:
+
+```bash
+sudo ./deploy/setup.sh /path/to/publish
+```
+
+That installs `deploy/diylibrary.service` and a Chromium autostart entry that opens `http://localhost:5000` in kiosk mode. Details, including what is still stubbed, are in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Roadmap
 

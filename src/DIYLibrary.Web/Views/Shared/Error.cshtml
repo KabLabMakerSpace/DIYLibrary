@@ -1,0 +1,20 @@
+﻿@model ErrorViewModel
+@{
+    ViewData["Title"] = "Something went wrong";
+}
+
+<header class="top">
+    <div>
+        <p class="brand">DIYLibrary</p>
+        <h1>Something went wrong</h1>
+    </div>
+    <a class="secondary" href="/">Back to the kiosk</a>
+</header>
+<main class="stage">
+    <p>The kiosk hit an unexpected error. Your card and books are unchanged if the scan did not finish.</p>
+    @if (Model.ShowRequestId)
+    {
+        <p class="muted">Reference <code>@Model.RequestId</code></p>
+    }
+    <p><a class="secondary staff" href="/">Start again</a></p>
+</main>

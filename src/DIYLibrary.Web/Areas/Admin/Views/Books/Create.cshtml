@@ -1,0 +1,56 @@
+@model BookForm
+@{
+    ViewData["Title"] = "Add book";
+}
+
+<h1 class="mb-3">Add book</h1>
+@if (TempData["Flash"] is string flash)
+{
+    <p class="admin-flash mb-3">@flash</p>
+}
+
+<form method="post" asp-action="Import" class="row g-2 align-items-end mb-4">
+    @Html.AntiForgeryToken()
+    <div class="col-sm-8">
+        <label class="form-label" asp-for="Isbn">Look up an ISBN</label>
+        <input class="form-control" name="Isbn" value="@Model.Isbn" />
+    </div>
+    <div class="col-sm-4">
+        <button class="btn btn-outline-dark w-100" type="submit">Look up</button>
+    </div>
+</form>
+
+<form method="post" asp-action="Create">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+    <div class="mb-3">
+        <label class="form-label" asp-for="Title"></label>
+        <input class="form-control" asp-for="Title" />
+        <span class="text-danger" asp-validation-for="Title"></span>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" asp-for="Author"></label>
+        <input class="form-control" asp-for="Author" />
+    </div>
+    <div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label" asp-for="Isbn"></label>
+            <input class="form-control" asp-for="Isbn" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label" asp-for="CopyNumber"></label>
+            <input class="form-control" asp-for="CopyNumber" />
+        </div>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" asp-for="RfidTagId"></label>
+        <input class="form-control" asp-for="RfidTagId" autocomplete="off" />
+        <span class="text-danger" asp-validation-for="RfidTagId"></span>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" asp-for="CoverUrl"></label>
+        <input class="form-control" asp-for="CoverUrl" />
+    </div>
+    <button class="btn btn-dark" type="submit">Save book</button>
+    <a class="btn btn-link" asp-action="Index">Cancel</a>
+</form>
