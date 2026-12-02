@@ -1,0 +1,75 @@
+/* Shared with the kiosk. Matches DIYVendingMachine develop (Bootstrap primary wash, pulse, #258cfb focus). */
+
+html {
+  font-size: 14px;
+}
+
+@media (min-width: 768px) {
+  html {
+    font-size: 16px;
+  }
+}
+
+.btn:focus,
+.btn:active:focus,
+.btn-link.nav-link:focus,
+.form-control:focus,
+.form-check-input:focus {
+  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+}
+
+body.theme-app {
+  --bs-bg-opacity: .5;
+  padding-right: 20px;
+}
+
+.navbar.bg-primary {
+  --bs-bg-opacity: 1;
+}
+
+.box-shadow {
+  box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .05);
+}
+
+.pulse-text {
+  animation-name: pulse;
+  animation-duration: 2s;
+  animation-iteration-count: infinite;
+}
+
+@keyframes pulse {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.5;
+    transform: scale(1.1);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.theme-panel {
+  background: rgba(255, 255, 255, 0.88);
+  border-radius: 1rem;
+}
+
+.admin-flash {
+  border: 2px solid #fff;
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: #d1e7dd;
+  color: #0f5132;
+  font-weight: 700;
+}
+
+.theme-app .btn,
+.theme-app .form-control {
+  min-height: 48px;
+  font-size: 1.05rem;
+}

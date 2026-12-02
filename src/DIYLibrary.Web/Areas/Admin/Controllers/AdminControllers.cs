@@ -1,0 +1,337 @@
+using System.Security.Claims;
+using DIYLibrary.Web.Data;
+using DIYLibrary.Web.Models;
+using DIYLibrary.Web.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.Sqlite;
+
+namespace DIYLibrary.Web.Areas.Admin.Controllers;
+
+[Area("Admin")]
+[Authorize]
+public sealed class DashboardController : Controller
+{
+    private readonly IMemberRepository _members;
+    private readonly IBookRepository _books;
+    private readonly ILoanRepository _loans;
+    private readonly IEventRepository _events;
+    private readonly TimeProvider _time;
+
+    public DashboardController(
+        IMemberRepository members,
+        IBookRepository books,
+        ILoanRepository loans,
+        IEventRepository events,
+        TimeProvider time)
+    {
+        _members = members;
+        _books = books;
+        _loans = loans;
+        _events = events;
+        _time = time;
+    }
+
+    public async Task<IActionResult> Index(CancellationToken cancellationToken)
+    {
+        var open = await _loans.ListOpenAsync(cancellationToken);
+        var now = _time.GetUtcNow();
+        var model = new DashboardViewModel
+        {
+            MemberCount = await _members.CountAsync(cancellationToken),
+            BookCount = await _books.CountAsync(cancellationToken),
+            OpenLoanCount = open.Count,
+            OverdueCount = open.Count(loan => loan.IsOverdue(now)),
+            RecentEvents = await _events.ListRecentAsync(12, cancellationToken)
+        };
+        return View(model);
+    }
+}
+
+[Area("Admin")]
+public sealed class AccountController : Controller
+{
+    private readonly IAdminCredentialVerifier _credentials;
+    private readonly AdminLoginThrottle _throttle;
+    private readonly TimeProvider _time;
+    private readonly ILogger<AccountController> _logger;
+
+    public AccountController(
+        IAdminCredentialVerifier credentials,
+        AdminLoginThrottle throttle,
+        TimeProvider time,
+        ILogger<AccountController> logger)
+    {
+        _credentials = credentials;
+        _throttle = throttle;
+        _time = time;
+        _logger = logger;
+    }
+
+    [AllowAnonymous]
+    [HttpGet]
+    public IActionResult Login(string? returnUrl)
+    {
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            return RedirectToAction("Index", "Dashboard");
+        }
+
+        ViewData["ReturnUrl"] = returnUrl;
+        return View(new PinForm());
+    }
+
+    [AllowAnonymous]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Login(PinForm form, string? returnUrl)
+    {
+        ViewData["ReturnUrl"] = returnUrl;
+        var key = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var now = _time.GetUtcNow();
+        if (_throttle.IsLocked(key, now))
+        {
+            ModelState.AddModelError(string.Empty, "Too many attempts. Wait a minute and try again.");
+            return View(form);
+        }
+
+        if (!ModelState.IsValid || !_credentials.Verify(form.Pin))
+        {
+            _throttle.RecordFailure(key, now);
+            _logger.LogInformation("Admin PIN rejected.");
+            ModelState.AddModelError(string.Empty, "That PIN is not right.");
+            return View(form);
+        }
+
+        _throttle.RecordSuccess(key);
+        var identity = new ClaimsIdentity(
+            [new Claim(ClaimTypes.Name, "librarian")],
+            CookieAuthenticationDefaults.AuthenticationScheme);
+        await HttpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            new ClaimsPrincipal(identity));
+
+        if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+        {
+            return Redirect(returnUrl);
+        }
+
+        return RedirectToAction("Index", "Dashboard");
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Logout()
+    {
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return RedirectToAction("Login");
+    }
+}
+
+[Area("Admin")]
+[Authorize]
+public sealed class BooksController : Controller
+{
+    private readonly IBookRepository _books;
+    private readonly IEventRepository _events;
+    private readonly IOpenLibraryClient _openLibrary;
+    private readonly TimeProvider _time;
+
+    public BooksController(
+        IBookRepository books,
+        IEventRepository events,
+        IOpenLibraryClient openLibrary,
+        TimeProvider time)
+    {
+        _books = books;
+        _events = events;
+        _openLibrary = openLibrary;
+        _time = time;
+    }
+
+    public async Task<IActionResult> Index(CancellationToken cancellationToken)
+    {
+        ViewData["Flash"] = TempData["Flash"];
+        return View(await _books.ListAsync(cancellationToken));
+    }
+
+    [HttpGet]
+    public IActionResult Create() => View(new BookForm());
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Create(BookForm form, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid)
+        {
+            return View(form);
+        }
+
+        try
+        {
+            var book = await _books.InsertAsync(new Book
+            {
+                Title = form.Title.Trim(),
+                Author = form.Author,
+                Isbn = form.Isbn,
+                RfidTagId = form.RfidTagId,
+                CoverUrl = form.CoverUrl,
+                CopyNumber = form.CopyNumber,
+                Status = BookStatus.Available,
+                AddedAt = _time.GetUtcNow()
+            }, cancellationToken);
+            await _events.AddAsync(LibraryEventType.BookCreated, null, book.Id, $"Added \"{book.Title}\".", _time.GetUtcNow(), cancellationToken);
+            TempData["Flash"] = $"Added {book.Title}.";
+            return RedirectToAction(nameof(Index));
+        }
+        catch (SqliteException ex) when (SqliteErrors.IsConstraint(ex))
+        {
+            ModelState.AddModelError(nameof(form.RfidTagId), "That RFID tag is already assigned to a book.");
+            return View(form);
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Import(IsbnImportForm form, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["Flash"] = "Enter an ISBN to look up.";
+            return RedirectToAction(nameof(Create));
+        }
+
+        var imported = await _openLibrary.LookupIsbnAsync(form.Isbn, cancellationToken);
+        if (imported is null)
+        {
+            TempData["Flash"] = "Open Library import is not implemented yet. Enter the title and author by hand.";
+            return RedirectToAction(nameof(Create));
+        }
+
+        return View("Create", new BookForm
+        {
+            Title = imported.Title,
+            Author = imported.Author,
+            Isbn = form.Isbn,
+            CoverUrl = imported.CoverUrl
+        });
+    }
+}
+
+[Area("Admin")]
+[Authorize]
+public sealed class MembersController : Controller
+{
+    private readonly IMemberRepository _members;
+    private readonly IEventRepository _events;
+    private readonly TimeProvider _time;
+
+    public MembersController(IMemberRepository members, IEventRepository events, TimeProvider time)
+    {
+        _members = members;
+        _events = events;
+        _time = time;
+    }
+
+    public async Task<IActionResult> Index(CancellationToken cancellationToken)
+    {
+        ViewData["Flash"] = TempData["Flash"];
+        return View(await _members.ListAsync(cancellationToken));
+    }
+
+    [HttpGet]
+    public IActionResult Create() => View(new MemberForm());
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Create(MemberForm form, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid)
+        {
+            return View(form);
+        }
+
+        if (!ScanCodes.IsMemberCard(form.CardBarcode))
+        {
+            ModelState.AddModelError(nameof(form.CardBarcode), "Membership barcodes start with M-.");
+            return View(form);
+        }
+
+        try
+        {
+            var member = await _members.InsertAsync(new Member
+            {
+                Name = form.Name.Trim(),
+                CardBarcode = form.CardBarcode,
+                Email = form.Email,
+                Phone = form.Phone,
+                IsActive = true,
+                CreatedAt = _time.GetUtcNow()
+            }, cancellationToken);
+            await _events.AddAsync(LibraryEventType.MemberCreated, member.Id, null, $"Added {member.Name}.", _time.GetUtcNow(), cancellationToken);
+            TempData["Flash"] = $"Added {member.Name}.";
+            return RedirectToAction(nameof(Index));
+        }
+        catch (SqliteException ex) when (SqliteErrors.IsConstraint(ex))
+        {
+            ModelState.AddModelError(nameof(form.CardBarcode), "That card barcode is already registered.");
+            return View(form);
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetActive(long id, bool active, CancellationToken cancellationToken)
+    {
+        var member = await _members.GetByIdAsync(id, cancellationToken);
+        if (member is null)
+        {
+            return NotFound();
+        }
+
+        await _members.SetActiveAsync(id, active, cancellationToken);
+        await _events.AddAsync(
+            LibraryEventType.MemberUpdated,
+            id,
+            null,
+            active ? $"Reactivated {member.Name}." : $"Deactivated {member.Name}.",
+            _time.GetUtcNow(),
+            cancellationToken);
+        TempData["Flash"] = active ? $"{member.Name} can borrow again." : $"{member.Name} is inactive.";
+        return RedirectToAction(nameof(Index));
+    }
+}
+
+[Area("Admin")]
+[Authorize]
+public sealed class LoansController : Controller
+{
+    private readonly ILoanRepository _loans;
+    private readonly ILoanService _loanService;
+    private readonly TimeProvider _time;
+
+    public LoansController(ILoanRepository loans, ILoanService loanService, TimeProvider time)
+    {
+        _loans = loans;
+        _loanService = loanService;
+        _time = time;
+    }
+
+    public async Task<IActionResult> Index(CancellationToken cancellationToken)
+    {
+        ViewData["Flash"] = TempData["Flash"];
+        ViewData["Now"] = _time.GetUtcNow();
+        return View(await _loans.ListOpenAsync(cancellationToken));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Return(long id, CancellationToken cancellationToken)
+    {
+        var result = await _loanService.ForceReturnAsync(id, cancellationToken);
+        TempData["Flash"] = result.Message;
+        return RedirectToAction(nameof(Index));
+    }
+}

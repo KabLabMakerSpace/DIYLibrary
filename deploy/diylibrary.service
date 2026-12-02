@@ -1,0 +1,21 @@
+[Unit]
+Description=DIYLibrary self-service lending kiosk
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=diylibrary
+Group=diylibrary
+WorkingDirectory=/opt/diylibrary
+ExecStart=/opt/diylibrary/DIYLibrary.Web
+Restart=on-failure
+RestartSec=3
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://0.0.0.0:5000
+Environment=DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=0
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

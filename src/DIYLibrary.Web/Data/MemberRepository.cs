@@ -1,0 +1,91 @@
+using DIYLibrary.Web.Models;
+using DIYLibrary.Web.Services;
+using Dapper;
+
+namespace DIYLibrary.Web.Data;
+
+public interface IMemberRepository
+{
+    Task<Member?> GetByIdAsync(long id, CancellationToken cancellationToken = default);
+    Task<Member?> GetByBarcodeAsync(string barcode, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Member>> ListAsync(CancellationToken cancellationToken = default);
+    Task<int> CountAsync(CancellationToken cancellationToken = default);
+    Task<Member> InsertAsync(Member member, CancellationToken cancellationToken = default);
+    Task SetActiveAsync(long id, bool isActive, CancellationToken cancellationToken = default);
+}
+
+public sealed class MemberRepository : IMemberRepository
+{
+    private const string Columns = "Id, Name, CardBarcode, PinHash, Email, Phone, IsActive, CreatedAt";
+    private readonly IDbConnectionFactory _db;
+
+    public MemberRepository(IDbConnectionFactory db) => _db = db;
+
+    public async Task<Member?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        return await connection.QuerySingleOrDefaultAsync<Member>(new CommandDefinition(
+            $"SELECT {Columns} FROM Members WHERE Id = @id",
+            new { id },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<Member?> GetByBarcodeAsync(string barcode, CancellationToken cancellationToken = default)
+    {
+        var normalized = ScanCodes.NormalizeMemberCard(barcode);
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        return await connection.QuerySingleOrDefaultAsync<Member>(new CommandDefinition(
+            $"SELECT {Columns} FROM Members WHERE UPPER(CardBarcode) = @normalized",
+            new { normalized },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<IReadOnlyList<Member>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        var rows = await connection.QueryAsync<Member>(new CommandDefinition(
+            $"SELECT {Columns} FROM Members ORDER BY Name COLLATE NOCASE, Id",
+            cancellationToken: cancellationToken));
+        return rows.ToList();
+    }
+
+    public async Task<int> CountAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM Members",
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<Member> InsertAsync(Member member, CancellationToken cancellationToken = default)
+    {
+        member.CardBarcode = ScanCodes.NormalizeMemberCard(member.CardBarcode);
+        member.Email = BlankToNull(member.Email);
+        member.Phone = BlankToNull(member.Phone);
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        member.Id = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+            """
+            INSERT INTO Members (Name, CardBarcode, PinHash, Email, Phone, IsActive, CreatedAt)
+            VALUES (@Name, @CardBarcode, @PinHash, @Email, @Phone, @IsActive, @CreatedAt);
+            SELECT last_insert_rowid();
+            """,
+            member,
+            cancellationToken: cancellationToken));
+        return member;
+    }
+
+    public async Task SetActiveAsync(long id, bool isActive, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE Members SET IsActive = @isActive WHERE Id = @id",
+            new { id, isActive },
+            cancellationToken: cancellationToken));
+    }
+
+    private static string? BlankToNull(string? value)
+    {
+        var trimmed = value?.Trim();
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed;
+    }
+}

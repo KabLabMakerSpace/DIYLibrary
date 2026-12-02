@@ -1,0 +1,123 @@
+/* Adapted from DIYVendingMachine develop: washed Bootstrap primary, pulse headline, large touch buttons. */
+
+html {
+  touch-action: manipulation;
+  /* Same washed Bootstrap primary as the signed-in kiosk and admin pages. */
+  background-color: #86b6fe;
+}
+
+body.kiosk {
+  --bs-bg-opacity: 1;
+  background-color: #86b6fe !important;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-right: 20px;
+}
+
+.kiosk-main {
+  flex: 1;
+  overflow: auto;
+  padding-bottom: 1rem;
+}
+
+.kiosk-icon {
+  font-size: 6rem;
+  line-height: 1;
+}
+
+.pulse-text {
+  animation-name: pulse;
+  animation-duration: 2s;
+  animation-iteration-count: infinite;
+}
+
+@keyframes pulse {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.5;
+    transform: scale(1.1);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.kiosk-dock {
+  position: sticky;
+  bottom: 0;
+  padding: 0.75rem 0 0.25rem;
+  background: transparent;
+}
+
+.kiosk-dock .form-control,
+.kiosk-dock .btn {
+  min-height: 84px;
+}
+
+.loan-row {
+  border-top: 2px solid rgba(0, 0, 0, 0.35);
+}
+
+.confirm-card {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.kiosk-start {
+  width: 9rem;
+  height: 9rem;
+  font-size: 2.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cover-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 1.25rem;
+}
+
+.cover-grid img {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 16px;
+  border: 3px solid #fff;
+  background: #fff;
+}
+
+.confirm-cover {
+  width: 72px;
+  height: 108px;
+  object-fit: cover;
+  background: #fff;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #212529;
+  outline-offset: 3px;
+}
+
+@media (max-width: 700px), (max-height: 500px) {
+  .kiosk-icon {
+    font-size: 4rem;
+  }
+
+  .pulse-text.display-3 {
+    font-size: 2.4rem;
+  }
+
+  .kiosk-dock .form-control,
+  .kiosk-dock .btn {
+    min-height: 64px;
+  }
+}

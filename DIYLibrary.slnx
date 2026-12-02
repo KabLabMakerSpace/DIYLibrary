@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DIYLibrary.Web/DIYLibrary.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DIYLibrary.Tests/DIYLibrary.Tests.csproj" />
+  </Folder>
+</Solution>

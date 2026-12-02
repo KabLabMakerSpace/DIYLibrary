@@ -1,0 +1,147 @@
+// Captures USB keyboard-wedge bursts (barcode cards and RFID readers) that end in Enter
+// and posts them to the kiosk. A focused field still accepts a slow, typed code.
+(function () {
+  var timeoutSeconds = Number(document.body.dataset.timeoutSeconds || "0");
+  var returnHome = document.body.dataset.returnHome;
+  if (returnHome && timeoutSeconds > 0) {
+    var idleTimer = 0;
+    var lastPulse = 0;
+    var resetIdle = function () {
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(function () {
+        window.location.assign(document.body.dataset.logoutUrl);
+      }, timeoutSeconds * 1000);
+
+      if (!document.body.dataset.holdSession) {
+        return;
+      }
+
+      var now = performance.now();
+      if (now - lastPulse > 10000) {
+        lastPulse = now;
+        var field = document.querySelector("[data-scan-form] input[name='__RequestVerificationToken']");
+        fetch(document.body.dataset.pulseUrl, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "RequestVerificationToken": field ? field.value : "" }
+        }).then(function (response) {
+          if (response.status === 401) {
+            window.location.assign(document.body.dataset.logoutUrl);
+          }
+        }).catch(function () { });
+      }
+    };
+    ["pointerdown", "keydown", "touchstart"].forEach(function (name) {
+      document.addEventListener(name, resetIdle, { passive: true });
+    });
+    resetIdle();
+  }
+
+  var form = document.querySelector("[data-scan-form]");
+  var input = document.querySelector("[data-scan-input]");
+  if (!form || !input) {
+    return;
+  }
+
+  var buffer = "";
+  var lastKey = 0;
+  var submitting = false;
+  var burstMs = 50;
+
+  function token() {
+    var field = form.querySelector("input[name='__RequestVerificationToken']");
+    return field ? field.value : "";
+  }
+
+  function submitCode(code) {
+    if (!code || submitting) {
+      return;
+    }
+    input.value = code;
+    if (typeof form.requestSubmit === "function") {
+      form.requestSubmit();
+    } else {
+      form.submit();
+    }
+  }
+
+  form.addEventListener("submit", function (event) {
+    if (submitting || !input.value.trim()) {
+      event.preventDefault();
+      return;
+    }
+    submitting = true;
+  });
+
+  document.addEventListener("keydown", function (event) {
+    var now = performance.now();
+    if (now - lastKey > burstMs) {
+      buffer = "";
+    }
+    lastKey = now;
+
+    if (event.key === "Enter") {
+      var fromField = event.target === input;
+      var code = (fromField ? input.value : buffer).trim();
+      buffer = "";
+      if (!code || fromField) {
+        return;
+      }
+      event.preventDefault();
+      submitCode(code);
+      return;
+    }
+
+    if (event.key.length === 1 && event.target !== input) {
+      buffer += event.key;
+    }
+  });
+
+  function focusScan() {
+    var active = document.activeElement;
+    if (active && active.closest && active.closest("button, a, input, textarea, select") && active !== input) {
+      return;
+    }
+    input.focus();
+  }
+
+  input.focus();
+  document.addEventListener("pointerup", function () {
+    window.setTimeout(focusScan, 0);
+  });
+
+  if (window.signalR) {
+    var connection = new signalR.HubConnectionBuilder()
+      .withUrl("/hubs/rfid")
+      .withAutomaticReconnect()
+      .build();
+    connection.on("tagRead", function (tagId) {
+      if (tagId) {
+        submitCode(String(tagId));
+      }
+    });
+    connection.start().catch(function () {
+      // Keyboard wedge still works when the hub is down.
+    });
+  }
+
+  var kind = document.body.dataset.flashKind;
+  if (kind === "success" || kind === "error") {
+    try {
+      var AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        var ctx = new AudioCtx();
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.frequency.value = kind === "success" ? 880 : 196;
+        gain.gain.value = 0.04;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.12);
+      }
+    } catch (error) {
+      // Visual feedback still stands if the browser blocks sound.
+    }
+  }
+})();

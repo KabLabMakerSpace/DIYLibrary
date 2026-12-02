@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - DIYLibrary</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="theme-app bg-primary">
+    <header>
+        <nav class="navbar navbar-expand-sm navbar-light bg-primary fw-bolder border-bottom box-shadow mb-3">
+            <div class="container-fluid">
+                <a class="navbar-brand" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">DIYLibrary</a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#staffNav" aria-controls="staffNav" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="collapse navbar-collapse" id="staffNav">
+                    <ul class="navbar-nav flex-grow-1">
+                        <li class="nav-item"><a class="nav-link text-dark" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">Home</a></li>
+                        <li class="nav-item"><a class="nav-link text-dark" asp-area="Admin" asp-controller="Books" asp-action="Index">Books</a></li>
+                        <li class="nav-item"><a class="nav-link text-dark" asp-area="Admin" asp-controller="Members" asp-action="Index">Members</a></li>
+                        <li class="nav-item"><a class="nav-link text-dark" asp-area="Admin" asp-controller="Loans" asp-action="Index">Loans</a></li>
+                        <li class="nav-item"><a class="nav-link text-dark" asp-area="" asp-controller="Kiosk" asp-action="Index">Kiosk</a></li>
+                    </ul>
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <form method="post" asp-area="Admin" asp-controller="Account" asp-action="Logout">
+                            @Html.AntiForgeryToken()
+                            <button class="btn btn-danger rounded-3 fw-bold" type="submit">Log out</button>
+                        </form>
+                    }
+                </div>
+            </div>
+        </nav>
+    </header>
+    <main class="container pb-4">
+        <div class="theme-panel p-3 p-md-4">
+            @RenderBody()
+        </div>
+    </main>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

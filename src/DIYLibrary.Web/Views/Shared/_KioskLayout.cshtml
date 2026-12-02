@@ -1,0 +1,34 @@
+@{
+    var kiosk = ViewData.Model as KioskViewModel;
+    var member = kiosk?.Member;
+    var timeout = kiosk?.TimeoutSeconds ?? 30;
+    var flashKind = kiosk?.FlashKind ?? "";
+    var holdSession = kiosk?.HoldSession == true;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DIYLibrary</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/kiosk.css" asp-append-version="true" />
+</head>
+<body class="kiosk theme-app bg-primary"
+      data-member-id="@(member?.Id.ToString() ?? "")"
+      data-hold-session="@(holdSession ? "1" : "")"
+      data-return-home="@(kiosk is not null ? "1" : "")"
+      data-timeout-seconds="@timeout"
+      data-logout-url="@Url.Action("Logout", "Kiosk")"
+      data-pulse-url="@Url.Action("Pulse", "Kiosk")"
+      data-flash-kind="@flashKind">
+    <div class="container d-flex flex-column flex-grow-1 py-3">
+        @RenderBody()
+    </div>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
+    <script src="~/js/scan.js" asp-append-version="true"></script>
+</body>
+</html>

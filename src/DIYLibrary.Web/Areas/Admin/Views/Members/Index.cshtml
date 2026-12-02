@@ -1,0 +1,45 @@
+@model IReadOnlyList<Member>
+@{
+    ViewData["Title"] = "Members";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="mb-0 pulse-text">Members</h1>
+    <a class="btn btn-primary rounded-3 fw-bold" asp-action="Create">Add member</a>
+</div>
+@if (ViewData["Flash"] is string flash)
+{
+    <p class="admin-flash">@flash</p>
+}
+<div class="table-responsive">
+    <table class="table align-middle">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Card</th>
+                <th>Email</th>
+                <th>Status</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var member in Model)
+            {
+                <tr>
+                    <td>@member.Name</td>
+                    <td><code>@member.CardBarcode</code></td>
+                    <td>@member.Email</td>
+                    <td>@(member.IsActive ? "Active" : "Inactive")</td>
+                    <td>
+                        <form method="post" asp-action="SetActive">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@member.Id" />
+                            <input type="hidden" name="active" value="@(member.IsActive ? "false" : "true")" />
+                            <button class="btn @(member.IsActive ? "btn-outline-danger" : "btn-success") rounded-3 fw-bold" type="submit">@(member.IsActive ? "Deactivate" : "Reactivate")</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
