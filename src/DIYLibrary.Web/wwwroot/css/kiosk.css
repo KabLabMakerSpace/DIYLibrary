@@ -2,10 +2,13 @@
 
 html {
   touch-action: manipulation;
+  /* Same washed Bootstrap primary as the signed-in kiosk and admin pages. */
+  background-color: #86b6fe;
 }
 
 body.kiosk {
-  --bs-bg-opacity: .5;
+  --bs-bg-opacity: 1;
+  background-color: #86b6fe !important;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -50,7 +53,7 @@ body.kiosk {
   position: sticky;
   bottom: 0;
   padding: 0.75rem 0 0.25rem;
-  background: rgba(13, 110, 253, 0.15);
+  background: transparent;
 }
 
 .kiosk-dock .form-control,
