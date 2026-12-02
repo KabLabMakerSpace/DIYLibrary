@@ -47,6 +47,11 @@ builder.Services.AddSingleton<IBookRepository, BookRepository>();
 builder.Services.AddSingleton<ILoanRepository, LoanRepository>();
 builder.Services.AddSingleton<IEventRepository, EventRepository>();
 builder.Services.AddSingleton<ILoanService, LoanService>();
+builder.Services.AddHttpClient<ICoverImageService, CoverImageService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(4);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("DIYLibrary/1.0 (kiosk cover cache)");
+});
 builder.Services.AddSingleton<IOpenLibraryClient, OpenLibraryClient>();
 builder.Services.AddSingleton<IAdminCredentialVerifier, AdminCredentialVerifier>();
 builder.Services.AddSingleton<AdminLoginThrottle>();

@@ -151,6 +151,11 @@ public sealed class KioskViewModel
     public bool HoldSession => Member is not null || Bag.Count > 0;
 }
 
+public sealed class KioskHomeViewModel
+{
+    public IReadOnlyList<Book> Books { get; set; } = [];
+}
+
 public sealed class DashboardViewModel
 {
     public int MemberCount { get; set; }

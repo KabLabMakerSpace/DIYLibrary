@@ -1,0 +1,34 @@
+@model KioskHomeViewModel
+<div class="kiosk-main text-center">
+    <div class="d-flex justify-content-between align-items-start mb-2">
+        <div class="fw-bolder text-uppercase">DIYLibrary</div>
+        <a class="btn btn-danger rounded-3 fw-bold fs-4 px-4" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">Staff</a>
+    </div>
+
+    <a asp-action="Checkout" class="text-decoration-none text-dark d-inline-block">
+        <h1 class="pulse-text display-3 fw-bold m-3">Touch To Borrow</h1>
+        <span class="btn btn-warning rounded-circle fw-bold border border-white border-3 kiosk-start">Start</span>
+        <span class="d-block text-warning mt-3">
+            <i class="bi bi-hand-index" style="font-size: 4rem;" aria-hidden="true"></i>
+        </span>
+    </a>
+
+    <h2 class="fs-3 fw-bold mt-4 mb-3">On the shelf</h2>
+    @if (Model.Books.Count == 0)
+    {
+        <p class="fs-4">No books in the catalog yet.</p>
+    }
+    else
+    {
+        <div class="cover-grid text-start">
+            @foreach (var book in Model.Books)
+            {
+                <a asp-action="Checkout" class="text-decoration-none text-dark">
+                    <img src="@Url.Action("Cover", "Kiosk", new { id = book.Id })" alt="@book.Title" />
+                    <p class="fw-bold mb-0 mt-2">@book.Title</p>
+                    <p class="mb-0">@(book.Author ?? "")</p>
+                </a>
+            }
+        </div>
+    }
+</div>

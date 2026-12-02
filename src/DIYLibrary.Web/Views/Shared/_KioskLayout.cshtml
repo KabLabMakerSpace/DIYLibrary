@@ -19,6 +19,7 @@
 <body class="kiosk theme-app bg-primary"
       data-member-id="@(member?.Id.ToString() ?? "")"
       data-hold-session="@(holdSession ? "1" : "")"
+      data-return-home="@(kiosk is not null ? "1" : "")"
       data-timeout-seconds="@timeout"
       data-logout-url="@Url.Action("Logout", "Kiosk")"
       data-pulse-url="@Url.Action("Pulse", "Kiosk")"

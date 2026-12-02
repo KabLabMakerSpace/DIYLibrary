@@ -76,10 +76,11 @@ C4Container
 
 ## Kiosk flow
 
-1. The idle screen asks the member to **scan books**. Each book goes into a book bag, and a book can be removed before checkout.
-2. The member **scans their card** to borrow every book in the bag (default due date 14 days). An empty bag plus a card shows that member's current loans.
-3. Scanning a book that is already on loan to the signed-in member **returns** it.
-4. A confirmation screen shows the titles and due date. The session, including the bag, **logs out automatically** after 30 seconds of inactivity.
+1. The home screen shows the catalog covers and a **Start** button, in the same spirit as the vending machine's "Touch To Shop" screen.
+2. **Start** opens the book bag. Each scanned book is added, and a book can be removed before checkout.
+3. The member **scans their card** to borrow every book in the bag (default due date 14 days). An empty bag plus a card shows that member's current loans.
+4. Scanning a book that is already on loan to the signed-in member **returns** it.
+5. A confirmation screen shows the titles and due date. The session, including the bag, **logs out automatically** after 30 seconds of inactivity and returns to the home screen.
 
 ## Data model
 

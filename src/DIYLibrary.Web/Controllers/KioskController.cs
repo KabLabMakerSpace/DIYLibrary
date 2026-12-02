@@ -21,6 +21,7 @@ public sealed class KioskController : Controller
     private readonly IEventRepository _events;
     private readonly LibraryOptions _options;
     private readonly TimeProvider _time;
+    private readonly ICoverImageService _covers;
     private readonly ILogger<KioskController> _logger;
 
     public KioskController(
@@ -31,6 +32,7 @@ public sealed class KioskController : Controller
         IEventRepository events,
         IOptions<LibraryOptions> options,
         TimeProvider time,
+        ICoverImageService covers,
         ILogger<KioskController> logger)
     {
         _members = members;
@@ -40,12 +42,38 @@ public sealed class KioskController : Controller
         _events = events;
         _options = options.Value;
         _time = time;
+        _covers = covers;
         _logger = logger;
     }
 
     [HttpGet("/")]
     [HttpGet("/Kiosk")]
-    public Task<IActionResult> Index(CancellationToken cancellationToken) => RenderAsync(cancellationToken);
+    public async Task<IActionResult> Index(CancellationToken cancellationToken)
+    {
+        var books = await _books.ListAsync(cancellationToken);
+        return View("Home", new KioskHomeViewModel { Books = books });
+    }
+
+    [HttpGet]
+    public Task<IActionResult> Checkout(CancellationToken cancellationToken) => RenderAsync(cancellationToken);
+
+    [HttpGet]
+    public async Task<IActionResult> Cover(long id, CancellationToken cancellationToken)
+    {
+        var book = await _books.GetByIdAsync(id, cancellationToken);
+        if (book is null)
+        {
+            return NotFound();
+        }
+
+        var bytes = await _covers.TryGetAsync(book, cancellationToken);
+        if (bytes is null)
+        {
+            return File(System.Text.Encoding.UTF8.GetBytes(PlaceholderSvg(book)), "image/svg+xml");
+        }
+
+        return File(bytes, ImageContentType(bytes));
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -55,18 +83,18 @@ public sealed class KioskController : Controller
         if (normalized.Length == 0)
         {
             SetFlash("Nothing was scanned.", "error");
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Checkout));
         }
 
         if (normalized.Length > 128)
         {
             SetFlash("That scan was too long.", "error");
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Checkout));
         }
 
         if (IsDuplicate(normalized))
         {
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Checkout));
         }
 
         RememberScan(normalized);
@@ -90,7 +118,7 @@ public sealed class KioskController : Controller
             SetFlash("Removed from your book bag.", "success");
         }
 
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction(nameof(Checkout));
     }
 
     [HttpPost]
@@ -99,7 +127,7 @@ public sealed class KioskController : Controller
     {
         if (!TryGetMemberId(out var memberId))
         {
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Checkout));
         }
 
         var raw = HttpContext.Session.GetString(KioskSession.Undo);
@@ -107,20 +135,20 @@ public sealed class KioskController : Controller
         if (string.IsNullOrEmpty(raw))
         {
             SetFlash("There is nothing to undo.", "error");
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Checkout));
         }
 
         var undo = JsonSerializer.Deserialize<KioskUndo>(raw, JsonOptions);
         if (undo is null)
         {
             SetFlash("There is nothing to undo.", "error");
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Checkout));
         }
 
         var loanIds = undo.LoanIds.Count > 0 ? undo.LoanIds : [undo.LoanId];
         var result = await _loans.UndoManyAsync(memberId, undo.Action, loanIds, cancellationToken);
         ApplyResult(result, allowUndo: false);
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction(nameof(Checkout));
     }
 
     [HttpGet]
@@ -173,13 +201,13 @@ public sealed class KioskController : Controller
         {
             _logger.LogInformation("Unknown membership card scanned.");
             SetFlash("Card not recognized. Ask a librarian to check the barcode.", "error");
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Checkout));
         }
 
         if (!member.IsActive)
         {
             SetFlash("This membership card is inactive.", "error");
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Checkout));
         }
 
         var bag = GetBag();
@@ -190,14 +218,14 @@ public sealed class KioskController : Controller
         {
             HttpContext.Session.Remove(KioskSession.Undo);
             SetFlash($"Hello, {member.Name}. Scan a book you have out to return it.", "success");
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Checkout));
         }
 
         var checkout = await _loans.CheckoutBagAsync(member.Id, bag, cancellationToken);
         if (!checkout.Succeeded)
         {
             SetFlash(checkout.Message, "error");
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Checkout));
         }
 
         var borrowedIds = checkout.Borrowed
@@ -206,7 +234,7 @@ public sealed class KioskController : Controller
             .ToHashSet();
         SaveBag(bag.Where(id => !borrowedIds.Contains(id)).ToList());
         ApplyCheckout(checkout);
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction(nameof(Checkout));
     }
 
     private async Task<IActionResult> AddOrReturnBookAsync(string code, CancellationToken cancellationToken)
@@ -215,7 +243,7 @@ public sealed class KioskController : Controller
         if (matches.Count == 0)
         {
             SetFlash("That tag or ISBN is not in the catalog.", "error");
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Checkout));
         }
 
         if (TryGetMemberId(out var memberId))
@@ -226,7 +254,7 @@ public sealed class KioskController : Controller
             {
                 var returned = await _loans.ToggleAsync(memberId, owned.RfidTagId ?? code, cancellationToken);
                 ApplyResult(returned);
-                return RedirectToAction(nameof(Index));
+                return RedirectToAction(nameof(Checkout));
             }
         }
 
@@ -242,20 +270,20 @@ public sealed class KioskController : Controller
                     ? "That book is already in your bag."
                     : "This book is already checked out.",
                 "error");
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Checkout));
         }
 
         var open = await _loanRepository.GetOpenByBookIdAsync(book.Id, cancellationToken);
         if (open is not null)
         {
             SetFlash("This book is already checked out.", "error");
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Checkout));
         }
 
         bag.Add(book.Id);
         SaveBag(bag);
         SetFlash($"Added {book.Title}.", "success");
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction(nameof(Checkout));
     }
 
     private async Task<IActionResult> RenderAsync(CancellationToken cancellationToken)
@@ -282,7 +310,7 @@ public sealed class KioskController : Controller
 
         if (!TryGetMemberId(out var memberId))
         {
-            return View("Index", model);
+            return View("Checkout", model);
         }
 
         var member = await _members.GetByIdAsync(memberId, cancellationToken);
@@ -291,12 +319,12 @@ public sealed class KioskController : Controller
             HttpContext.Session.Clear();
             model.CanUndo = false;
             model.Bag = [];
-            return View("Index", model);
+            return View("Checkout", model);
         }
 
         model.Member = member;
         model.Loans = await _loanRepository.ListOpenByMemberAsync(member.Id, cancellationToken);
-        return View("Index", model);
+        return View("Checkout", model);
     }
 
     private void ApplyResult(LoanResult result, bool allowUndo = true)
@@ -417,6 +445,40 @@ public sealed class KioskController : Controller
         }
 
         return items;
+    }
+
+    private static string ImageContentType(byte[] bytes)
+    {
+        if (bytes.Length > 2 && bytes[0] == 0xFF && bytes[1] == 0xD8)
+        {
+            return "image/jpeg";
+        }
+
+        if (bytes.Length > 3 && bytes[0] == 0x89 && bytes[1] == 0x50)
+        {
+            return "image/png";
+        }
+
+        if (bytes.Length > 3 && bytes[0] == (byte)'G' && bytes[1] == (byte)'I')
+        {
+            return "image/gif";
+        }
+
+        return "image/webp";
+    }
+
+    private static string PlaceholderSvg(Book book)
+    {
+        var title = System.Net.WebUtility.HtmlEncode(book.Title);
+        var author = System.Net.WebUtility.HtmlEncode(book.Author ?? "DIYLibrary");
+        return $"""
+            <svg xmlns="http://www.w3.org/2000/svg" width="300" height="450" viewBox="0 0 300 450">
+              <rect width="300" height="450" rx="18" fill="#0d6efd"/>
+              <rect x="16" y="16" width="268" height="418" rx="12" fill="#86b6fe"/>
+              <text x="150" y="200" text-anchor="middle" font-family="sans-serif" font-size="28" font-weight="700" fill="#212529">{title}</text>
+              <text x="150" y="250" text-anchor="middle" font-family="sans-serif" font-size="20" fill="#212529">{author}</text>
+            </svg>
+            """;
     }
 
     private List<CheckoutLine> ReadConfirmLines()

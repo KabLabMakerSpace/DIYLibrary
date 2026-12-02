@@ -17,6 +17,21 @@ public sealed class KioskFlowTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Home_shows_the_catalog_and_a_start_button()
+    {
+        var client = _factory.CreateClient();
+        var home = await client.GetStringAsync("/");
+
+        Assert.Contains("Touch To Borrow", home, StringComparison.Ordinal);
+        Assert.Contains("Start", home, StringComparison.Ordinal);
+        Assert.Contains(SampleCatalog.NormanTitle, home, StringComparison.Ordinal);
+        Assert.Contains("/Kiosk/Cover/", home, StringComparison.Ordinal);
+
+        var checkout = await client.GetStringAsync("/Kiosk/Checkout");
+        Assert.Contains("Scan a book", checkout, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Member_can_borrow_and_return_from_the_kiosk()
     {
         var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -25,7 +40,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
             HandleCookies = true
         });
 
-        var home = await client.GetStringAsync("/");
+        var home = await client.GetStringAsync("/Kiosk/Checkout");
         Assert.Contains("Scan a book", home, StringComparison.Ordinal);
 
         var one = await PostScanAsync(client, home, SampleCatalog.NormanRfid);
@@ -58,7 +73,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
             AllowAutoRedirect = true,
             HandleCookies = true
         });
-        var home = await borrower.GetStringAsync("/");
+        var home = await borrower.GetStringAsync("/Kiosk/Checkout");
         var bag = await PostScanAsync(borrower, home, SampleCatalog.MakeRfid);
         await Task.Delay(TimeSpan.FromMilliseconds(600));
         await PostScanAsync(borrower, bag, SampleCatalog.AdaBarcode);
@@ -68,7 +83,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
             AllowAutoRedirect = true,
             HandleCookies = true
         });
-        var start = await other.GetStringAsync("/");
+        var start = await other.GetStringAsync("/Kiosk/Checkout");
         var unknown = await PostScanAsync(other, start, "04DOESNOTEXIST");
         Assert.Contains("not in the catalog", unknown, StringComparison.Ordinal);
 
@@ -86,7 +101,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
             AllowAutoRedirect = true,
             HandleCookies = true
         });
-        var home = await client.GetStringAsync("/");
+        var home = await client.GetStringAsync("/Kiosk/Checkout");
         var bag = await PostScanAsync(client, home, SampleCatalog.NormanRfid);
         await Task.Delay(TimeSpan.FromMilliseconds(600));
         var rejected = await PostScanAsync(client, bag, "M-9999");
@@ -95,8 +110,8 @@ public sealed class KioskFlowTests : IAsyncDisposable
 
         await client.GetAsync("/Kiosk/Logout");
         var cleared = await client.GetStringAsync("/");
-        Assert.DoesNotContain(SampleCatalog.NormanTitle, cleared, StringComparison.Ordinal);
-        Assert.Contains("Scan a book", cleared, StringComparison.Ordinal);
+        Assert.Contains("Touch To Borrow", cleared, StringComparison.Ordinal);
+        Assert.DoesNotContain("Book bag", cleared, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -107,7 +122,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
             AllowAutoRedirect = true,
             HandleCookies = true
         });
-        var home = await client.GetStringAsync("/");
+        var home = await client.GetStringAsync("/Kiosk/Checkout");
         var bag = await PostScanAsync(client, home, SampleCatalog.NormanRfid);
         var bookId = Regex.Match(bag, "name=\"bookId\" value=\"(\\d+)\"").Groups[1].Value;
         Assert.False(string.IsNullOrEmpty(bookId));
@@ -128,7 +143,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
             AllowAutoRedirect = true,
             HandleCookies = true
         });
-        var home = await client.GetStringAsync("/");
+        var home = await client.GetStringAsync("/Kiosk/Checkout");
 
         var page = await PostScanAsync(client, home, "M-9999");
 

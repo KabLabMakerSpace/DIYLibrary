@@ -1,6 +1,42 @@
 // Captures USB keyboard-wedge bursts (barcode cards and RFID readers) that end in Enter
 // and posts them to the kiosk. A focused field still accepts a slow, typed code.
 (function () {
+  var timeoutSeconds = Number(document.body.dataset.timeoutSeconds || "0");
+  var returnHome = document.body.dataset.returnHome;
+  if (returnHome && timeoutSeconds > 0) {
+    var idleTimer = 0;
+    var lastPulse = 0;
+    var resetIdle = function () {
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(function () {
+        window.location.assign(document.body.dataset.logoutUrl);
+      }, timeoutSeconds * 1000);
+
+      if (!document.body.dataset.holdSession) {
+        return;
+      }
+
+      var now = performance.now();
+      if (now - lastPulse > 10000) {
+        lastPulse = now;
+        var field = document.querySelector("[data-scan-form] input[name='__RequestVerificationToken']");
+        fetch(document.body.dataset.pulseUrl, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "RequestVerificationToken": field ? field.value : "" }
+        }).then(function (response) {
+          if (response.status === 401) {
+            window.location.assign(document.body.dataset.logoutUrl);
+          }
+        }).catch(function () { });
+      }
+    };
+    ["pointerdown", "keydown", "touchstart"].forEach(function (name) {
+      document.addEventListener(name, resetIdle, { passive: true });
+    });
+    resetIdle();
+  }
+
   var form = document.querySelector("[data-scan-form]");
   var input = document.querySelector("[data-scan-input]");
   if (!form || !input) {
@@ -87,37 +123,6 @@
     connection.start().catch(function () {
       // Keyboard wedge still works when the hub is down.
     });
-  }
-
-  var holdSession = document.body.dataset.holdSession;
-  var timeoutSeconds = Number(document.body.dataset.timeoutSeconds || "0");
-  if (holdSession && timeoutSeconds > 0) {
-    var idleTimer = 0;
-    var lastPulse = 0;
-    var resetIdle = function () {
-      window.clearTimeout(idleTimer);
-      idleTimer = window.setTimeout(function () {
-        window.location.assign(document.body.dataset.logoutUrl);
-      }, timeoutSeconds * 1000);
-
-      var now = performance.now();
-      if (now - lastPulse > 10000) {
-        lastPulse = now;
-        fetch(document.body.dataset.pulseUrl, {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "RequestVerificationToken": token() }
-        }).then(function (response) {
-          if (response.status === 401) {
-            window.location.assign(document.body.dataset.logoutUrl);
-          }
-        }).catch(function () { });
-      }
-    };
-    ["pointerdown", "keydown", "touchstart"].forEach(function (name) {
-      document.addEventListener(name, resetIdle, { passive: true });
-    });
-    resetIdle();
   }
 
   var kind = document.body.dataset.flashKind;
