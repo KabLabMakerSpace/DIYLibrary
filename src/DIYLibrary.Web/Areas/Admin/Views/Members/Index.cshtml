@@ -4,8 +4,8 @@
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h1 class="mb-0">Members</h1>
-    <a class="btn btn-dark" asp-action="Create">Add member</a>
+    <h1 class="mb-0 pulse-text">Members</h1>
+    <a class="btn btn-primary rounded-3 fw-bold" asp-action="Create">Add member</a>
 </div>
 @if (ViewData["Flash"] is string flash)
 {
@@ -35,7 +35,7 @@
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="id" value="@member.Id" />
                             <input type="hidden" name="active" value="@(member.IsActive ? "false" : "true")" />
-                            <button class="btn btn-outline-dark" type="submit">@(member.IsActive ? "Deactivate" : "Reactivate")</button>
+                            <button class="btn @(member.IsActive ? "btn-outline-danger" : "btn-success") rounded-3 fw-bold" type="submit">@(member.IsActive ? "Deactivate" : "Reactivate")</button>
                         </form>
                     </td>
                 </tr>

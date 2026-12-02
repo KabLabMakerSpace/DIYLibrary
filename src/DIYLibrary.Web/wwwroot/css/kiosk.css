@@ -1,176 +1,96 @@
-:root {
-  color-scheme: light;
-  --bg: #f3ecdf;
-  --ink: #1c1612;
-  --muted: #5e5348;
-  --paper: #fffdf8;
-  --line: #e0d3c2;
-  --accent: #9d3415;
-  --accent-ink: #fff8f4;
-  --ok-bg: #e4f5e8;
-  --ok-ink: #0d4f2b;
-  --bad-bg: #fde8e3;
-  --bad-ink: #7f1d1d;
-  --warn-bg: #fff3cc;
-  --warn-ink: #6b4700;
+/* Adapted from DIYVendingMachine develop: washed Bootstrap primary, pulse headline, large touch buttons. */
+
+html {
+  touch-action: manipulation;
 }
 
-* { box-sizing: border-box; }
-
-html { touch-action: manipulation; }
-
 body.kiosk {
-  margin: 0;
+  --bs-bg-opacity: .5;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
-  color: var(--ink);
-  font-family: "Segoe UI", "Source Sans 3", "Noto Sans", sans-serif;
-  font-size: 20px;
-  line-height: 1.35;
+  padding-right: 20px;
 }
 
-h1, h2, p { margin: 0; }
-h1 { font-size: 1.8rem; line-height: 1.15; }
-h2 { font-size: 1.2rem; margin-bottom: 0.6rem; }
-
-button, .secondary, input[type="text"] {
-  font: inherit;
-  min-height: 64px;
-  border-radius: 14px;
-}
-
-button, .secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.75rem 1.25rem;
-  border: 3px solid var(--ink);
-  background: var(--accent);
-  color: var(--accent-ink);
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.secondary {
-  background: var(--paper);
-  color: var(--ink);
-}
-
-a:focus-visible, button:focus-visible, input:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 3px;
-}
-
-.top {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: center;
-  padding: 0.85rem 1.1rem;
-}
-
-.brand {
-  font-size: 0.85rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.top-actions { display: flex; gap: 0.5rem; }
-
-.stage {
+.kiosk-main {
   flex: 1;
   overflow: auto;
-  padding: 0 1.1rem 1rem;
+  padding-bottom: 1rem;
 }
 
-.banner {
-  background: var(--paper);
-  border: 3px solid var(--ink);
-  border-radius: 18px;
-  padding: 0.9rem 1rem;
-  margin-bottom: 1rem;
+.kiosk-icon {
+  font-size: 6rem;
+  line-height: 1;
 }
 
-.banner.success { background: var(--ok-bg); color: var(--ok-ink); border-color: var(--ok-ink); }
-.banner.error { background: var(--bad-bg); color: var(--bad-ink); border-color: var(--bad-ink); }
-.banner-title { font-size: 1.35rem; font-weight: 700; }
-
-.confirm {
-  display: flex;
-  gap: 0.8rem;
-  align-items: center;
-  margin: 0.7rem 0;
+.pulse-text {
+  animation-name: pulse;
+  animation-duration: 2s;
+  animation-iteration-count: infinite;
 }
 
-.confirm img {
+@keyframes pulse {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.5;
+    transform: scale(1.1);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.kiosk-dock {
+  position: sticky;
+  bottom: 0;
+  padding: 0.75rem 0 0.25rem;
+  background: rgba(13, 110, 253, 0.15);
+}
+
+.kiosk-dock .form-control,
+.kiosk-dock .btn {
+  min-height: 84px;
+}
+
+.loan-row {
+  border-top: 2px solid rgba(0, 0, 0, 0.35);
+}
+
+.confirm-card {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.confirm-cover {
   width: 72px;
   height: 108px;
   object-fit: cover;
-  background: var(--paper);
-  border-radius: 6px;
+  background: #fff;
 }
 
-.book-title { font-weight: 700; }
-.muted { color: var(--muted); }
-.banner .muted, .banner .book-title { color: inherit; }
-
-.loans { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
-.loans li {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: center;
-  background: var(--paper);
-  border: 2px solid var(--line);
-  border-radius: 16px;
-  padding: 0.75rem 0.9rem;
-}
-.loans li.overdue { background: var(--warn-bg); border-color: var(--warn-ink); }
-.due { text-align: right; }
-.overdue .due span {
-  display: block;
-  font-weight: 700;
-  color: var(--warn-ink);
-}
-
-.idle-copy { max-width: 40rem; }
-.idle-copy p + p { margin-top: 0.7rem; }
-
-.scan-bar {
-  position: sticky;
-  bottom: 0;
-  display: grid;
-  gap: 0.35rem;
-  padding: 0.75rem 1.1rem 1rem;
-  background: var(--bg);
-  border-top: 2px solid var(--line);
-}
-
-.scan-bar label { font-weight: 700; }
-
-.scan-row { display: flex; gap: 0.6rem; }
-
-.scan-row input {
-  flex: 1;
-  min-width: 0;
-  padding: 0 0.9rem;
-  border: 3px solid var(--ink);
-  background: var(--paper);
-  color: var(--ink);
-}
-
-.noscript {
-  margin: 0;
-  padding: 0.6rem 1.1rem 1rem;
-  color: var(--muted);
+a:focus-visible,
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #212529;
+  outline-offset: 3px;
 }
 
 @media (max-width: 700px), (max-height: 500px) {
-  body.kiosk { font-size: 17px; }
-  h1 { font-size: 1.45rem; }
-  button, .secondary, input[type="text"] { min-height: 56px; }
-  .confirm img { width: 54px; height: 80px; }
+  .kiosk-icon {
+    font-size: 4rem;
+  }
+
+  .pulse-text.display-3 {
+    font-size: 2.4rem;
+  }
+
+  .kiosk-dock .form-control,
+  .kiosk-dock .btn {
+    min-height: 64px;
+  }
 }

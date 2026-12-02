@@ -16,7 +16,7 @@
         <input class="form-control" name="Isbn" value="@Model.Isbn" />
     </div>
     <div class="col-sm-4">
-        <button class="btn btn-outline-dark w-100" type="submit">Look up</button>
+        <button class="btn btn-primary w-100 rounded-3 fw-bold" type="submit">Look up</button>
     </div>
 </form>
 
@@ -51,6 +51,6 @@
         <label class="form-label" asp-for="CoverUrl"></label>
         <input class="form-control" asp-for="CoverUrl" />
     </div>
-    <button class="btn btn-dark" type="submit">Save book</button>
+    <button class="btn btn-warning rounded-3 fw-bold border border-white border-2" type="submit">Save book</button>
     <a class="btn btn-link" asp-action="Index">Cancel</a>
 </form>

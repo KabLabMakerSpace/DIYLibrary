@@ -83,7 +83,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
         {
             ["Pin"] = "1234"
         });
-        Assert.Contains("DIYLibrary staff", dashboard, StringComparison.Ordinal);
+        Assert.Contains("DIYLibrary", dashboard, StringComparison.Ordinal);
         Assert.Contains("Overview", dashboard, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
     }

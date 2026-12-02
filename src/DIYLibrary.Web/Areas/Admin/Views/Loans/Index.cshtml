@@ -4,7 +4,7 @@
     var now = ViewData["Now"] is DateTimeOffset stamp ? stamp : DateTimeOffset.UtcNow;
 }
 
-<h1 class="mb-3">Open loans</h1>
+<h1 class="mb-3 pulse-text">Open loans</h1>
 @if (ViewData["Flash"] is string flash)
 {
     <p class="admin-flash">@flash</p>
@@ -49,7 +49,7 @@ else
                             <form method="post" asp-action="Return">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="id" value="@loan.LoanId" />
-                                <button class="btn btn-outline-dark" type="submit">Mark returned</button>
+                                <button class="btn btn-success rounded-3 fw-bold" type="submit">Mark returned</button>
                             </form>
                         </td>
                     </tr>
