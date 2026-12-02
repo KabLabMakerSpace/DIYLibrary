@@ -29,7 +29,8 @@ A self-service book lending kiosk for the KabLab MakerSpace, built on a Raspberr
 ## Software stack
 
 - **.NET 10** and **ASP.NET Core MVC** with Razor views
-- **Entity Framework Core** with **SQLite**
+- **Dapper** with **Microsoft.Data.Sqlite** for lightweight, explicit SQL
+- **SQL migration scripts** (plain `.sql` files applied in order at startup, e.g. with DbUp)
 - **SignalR** to push RFID reads to the kiosk page (when using a GPIO reader)
 - **Iot.Device.Bindings** (`Mfrc522` / `Pn532`) for GPIO RFID readers
 - **Chromium** in kiosk mode as the front end
@@ -48,7 +49,7 @@ C4Container
         Container(kiosk, "Kiosk UI", "Chromium kiosk mode, Razor views, JavaScript", "Full-screen touch interface for checkout and return")
         Container(web, "DIYLibrary Web App", ".NET 10, ASP.NET Core MVC", "Kiosk and Admin controllers, loan rules, book import")
         Container(worker, "Background Services", ".NET 10 hosted services", "RFID reader polling, overdue reminders, nightly backups")
-        ContainerDb(db, "Library Database", "SQLite via EF Core", "Members, books, loans, and audit events")
+        ContainerDb(db, "Library Database", "SQLite via Dapper", "Members, books, loans, and audit events")
     }
 
     System_Ext(barcode, "USB Barcode Scanner", "Reads membership cards and ISBNs as keyboard input")
@@ -64,8 +65,8 @@ C4Container
     Rel(rfid, worker, "Tag IDs", "SPI/I2C")
     Rel(kiosk, web, "Posts scans, renders views", "HTTP, SignalR")
     Rel(worker, web, "Pushes tag reads", "SignalR")
-    Rel(web, db, "Reads and writes", "EF Core")
-    Rel(worker, db, "Reads loans, writes backups", "EF Core")
+    Rel(web, db, "Reads and writes", "Dapper/SQL")
+    Rel(worker, db, "Reads loans, writes backups", "Dapper/SQL")
     Rel(web, openlib, "Looks up ISBNs", "HTTPS/JSON")
     Rel(worker, smtp, "Sends reminders", "SMTP")
     Rel(worker, backup, "Copies database nightly", "File copy / git push")
@@ -80,12 +81,53 @@ C4Container
 
 ## Data model
 
-| Table | Key fields |
-|---|---|
-| `Members` | Id, Name, CardBarcode, PinHash, Email, Phone, IsActive |
-| `Books` | Id, Isbn, Title, Author, CoverUrl, CopyNumber, RfidTagId, Status |
-| `Loans` | Id, BookId, MemberId, CheckedOutAt, DueAt, ReturnedAt |
-| `Events` | Id, Timestamp, Type, MemberId, BookId, Details |
+```mermaid
+erDiagram
+    MEMBERS ||--o{ LOANS : borrows
+    BOOKS ||--o{ LOANS : "is loaned in"
+    MEMBERS |o--o{ EVENTS : triggers
+    BOOKS |o--o{ EVENTS : involves
+
+    MEMBERS {
+        INTEGER Id PK
+        TEXT Name
+        TEXT CardBarcode UK
+        TEXT PinHash
+        TEXT Email
+        TEXT Phone
+        INTEGER IsActive
+        TEXT CreatedAt
+    }
+    BOOKS {
+        INTEGER Id PK
+        TEXT Isbn
+        TEXT Title
+        TEXT Author
+        TEXT CoverUrl
+        INTEGER CopyNumber
+        TEXT RfidTagId UK
+        TEXT Status
+        TEXT AddedAt
+    }
+    LOANS {
+        INTEGER Id PK
+        INTEGER BookId FK
+        INTEGER MemberId FK
+        TEXT CheckedOutAt
+        TEXT DueAt
+        TEXT ReturnedAt
+    }
+    EVENTS {
+        INTEGER Id PK
+        TEXT Timestamp
+        TEXT Type
+        INTEGER MemberId FK
+        INTEGER BookId FK
+        TEXT Details
+    }
+```
+
+A book has at most one open loan (`ReturnedAt IS NULL`), enforced with a partial unique index on `Loans(BookId) WHERE ReturnedAt IS NULL`. Dates are stored as ISO 8601 text.
 
 ## Planned project layout
 
@@ -93,7 +135,7 @@ C4Container
 src/DIYLibrary.Web/
   Areas/Admin/            Admin controllers and views
   Controllers/            KioskController, BooksController, MembersController, LoansController
-  Data/                   LibraryDbContext, migrations
+  Data/                   DbConnectionFactory, repositories (Dapper), Migrations/*.sql
   Models/                 Member, Book, Loan, Event, view models
   Services/               LoanService, OpenLibraryClient, ReminderService, RfidReaderService, BackupService
   Views/Kiosk/            Touch-optimized kiosk views
@@ -107,8 +149,7 @@ deploy/                   systemd unit, kiosk autostart, setup script
 ```bash
 # Development
 dotnet restore
-dotnet ef database update --project src/DIYLibrary.Web
-dotnet run --project src/DIYLibrary.Web
+dotnet run --project src/DIYLibrary.Web   # applies SQL migrations on startup
 
 # Publish for the Pi
 dotnet publish src/DIYLibrary.Web -c Release -r linux-arm64 --self-contained -o publish
@@ -118,7 +159,7 @@ On the Pi, install the `deploy/diylibrary.service` systemd unit and set Chromium
 
 ## Roadmap
 
-- [ ] Phase 1: Member barcode scan, RFID book scan, borrow and return with SQLite
+- [ ] Phase 1: Member barcode scan, RFID book scan, borrow and return with Dapper and SQLite
 - [ ] Phase 2: Touch kiosk UI and Chromium kiosk mode
 - [ ] Phase 3: Admin area and Open Library import
 - [ ] Phase 4: Overdue reminders, nightly backups, receipt printer, camera
