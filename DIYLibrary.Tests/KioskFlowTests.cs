@@ -20,8 +20,14 @@ public sealed class KioskFlowTests : IAsyncDisposable
     public async Task Home_shows_the_catalog_and_a_start_button()
     {
         var client = _factory.CreateClient();
-        var home = await client.GetStringAsync("/");
+        var response = await client.GetAsync("/");
+        var home = await response.Content.ReadAsStringAsync();
 
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
+        Assert.Contains("frame-ancestors 'none'", response.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
+        Assert.Equal("no-referrer", response.Headers.GetValues("Referrer-Policy").Single());
+        Assert.False(response.Headers.Contains("Strict-Transport-Security"));
         Assert.Contains("Touch To Borrow", home, StringComparison.Ordinal);
         Assert.Contains("Start", home, StringComparison.Ordinal);
         Assert.Contains(SampleCatalog.NormanTitle, home, StringComparison.Ordinal);
@@ -29,6 +35,26 @@ public sealed class KioskFlowTests : IAsyncDisposable
 
         var checkout = await client.GetStringAsync("/Kiosk/Checkout");
         Assert.Contains("Scan a book", checkout, StringComparison.Ordinal);
+        Assert.Contains("does not check that book out", home, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Home_hides_a_copy_that_is_checked_out()
+    {
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = true,
+            HandleCookies = true
+        });
+        var checkout = await client.GetStringAsync("/Kiosk/Checkout");
+        var bag = await PostScanAsync(client, checkout, SampleCatalog.NormanRfid);
+        await Task.Delay(TimeSpan.FromMilliseconds(600));
+        await PostScanAsync(client, bag, SampleCatalog.AdaBarcode);
+
+        var home = await client.GetStringAsync("/");
+
+        Assert.DoesNotContain(SampleCatalog.NormanTitle, home, StringComparison.Ordinal);
+        Assert.Contains(SampleCatalog.PragTitle, home, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -108,7 +134,11 @@ public sealed class KioskFlowTests : IAsyncDisposable
         Assert.Contains("Card not recognized", rejected, StringComparison.Ordinal);
         Assert.Contains(SampleCatalog.NormanTitle, rejected, StringComparison.Ordinal);
 
-        await client.GetAsync("/Kiosk/Logout");
+        var getLogout = await client.GetAsync("/Kiosk/Logout");
+        Assert.True(getLogout.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
+        var stillThere = await client.GetStringAsync("/Kiosk/Checkout");
+        Assert.Contains(SampleCatalog.NormanTitle, stillThere, StringComparison.Ordinal);
+        await PostFormAsync(client, "/Kiosk/Logout", stillThere, new Dictionary<string, string>());
         var cleared = await client.GetStringAsync("/");
         Assert.Contains("Touch To Borrow", cleared, StringComparison.Ordinal);
         Assert.DoesNotContain("Book bag", cleared, StringComparison.Ordinal);
@@ -167,11 +197,17 @@ public sealed class KioskFlowTests : IAsyncDisposable
 
         var denied = await PostFormAsync(client, "/Admin/Account/Login", login, new Dictionary<string, string>
         {
-            ["Pin"] = "0000"
+            ["Pin"] = "000000"
         });
         Assert.Contains("That PIN is not right.", denied, StringComparison.Ordinal);
 
-        var dashboard = await PostFormAsync(client, "/Admin/Account/Login", denied, new Dictionary<string, string>
+        var shortPin = await PostFormAsync(client, "/Admin/Account/Login", denied, new Dictionary<string, string>
+        {
+            ["Pin"] = "12345"
+        });
+        Assert.Contains("at least 6 digits", shortPin, StringComparison.Ordinal);
+
+        var dashboard = await PostFormAsync(client, "/Admin/Account/Login", shortPin, new Dictionary<string, string>
         {
             ["Pin"] = "1234"
         });
@@ -217,18 +253,6 @@ public sealed class KioskFlowTests : IAsyncDisposable
 
         Assert.True(match.Success, "Antiforgery token was missing from the page.");
         return match.Groups[1].Value;
-    }
-
-    private static string ExtractLoans(string html)
-    {
-        var start = html.IndexOf("Your loans", StringComparison.Ordinal);
-        if (start < 0)
-        {
-            return "";
-        }
-
-        var end = html.IndexOf("scan-bar", start, StringComparison.Ordinal);
-        return end < 0 ? html[start..] : html[start..end];
     }
 
     private sealed class DiyLibraryFactory : WebApplicationFactory<Program>

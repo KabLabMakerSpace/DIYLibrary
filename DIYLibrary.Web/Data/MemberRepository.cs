@@ -16,7 +16,7 @@ public interface IMemberRepository
 
 public sealed class MemberRepository : IMemberRepository
 {
-    private const string Columns = "Id, Name, CardBarcode, PinHash, Email, Phone, IsActive, CreatedAt";
+    private const string Columns = "Id, Name, CardBarcode, Email, Phone, IsActive, CreatedAt";
     private readonly IDbConnectionFactory _db;
 
     public MemberRepository(IDbConnectionFactory db) => _db = db;
@@ -66,7 +66,7 @@ public sealed class MemberRepository : IMemberRepository
         member.Id = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
             """
             INSERT INTO Members (Name, CardBarcode, PinHash, Email, Phone, IsActive, CreatedAt)
-            VALUES (@Name, @CardBarcode, @PinHash, @Email, @Phone, @IsActive, @CreatedAt);
+            VALUES (@Name, @CardBarcode, NULL, @Email, @Phone, @IsActive, @CreatedAt);
             SELECT last_insert_rowid();
             """,
             member,

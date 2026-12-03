@@ -67,6 +67,27 @@ public static class PinHasher
     }
 }
 
+public static class PinRules
+{
+    public const int MinimumLength = 6;
+    public const string DevelopmentPin = "1234";
+
+    public static bool IsAcceptable(string? pin, bool allowDevelopmentPin)
+    {
+        if (string.IsNullOrEmpty(pin) || pin.Any(ch => !char.IsDigit(ch)))
+        {
+            return false;
+        }
+
+        if (pin.Length >= MinimumLength)
+        {
+            return true;
+        }
+
+        return allowDevelopmentPin && pin == DevelopmentPin;
+    }
+}
+
 public static class ScanCodes
 {
     public const string MemberPrefix = "M-";
@@ -115,9 +136,87 @@ public static class SqliteErrors
 
 public static class CoverUrls
 {
-    public static bool IsHttp(string? url) =>
+    public static bool IsHttps(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri)
-        && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
+        && uri.Scheme == Uri.UriSchemeHttps;
+}
+
+public interface IHostAddressLookup
+{
+    Task<IReadOnlyList<IPAddress>> LookupAsync(string host, CancellationToken cancellationToken);
+}
+
+public sealed class DnsHostAddressLookup : IHostAddressLookup
+{
+    public async Task<IReadOnlyList<IPAddress>> LookupAsync(string host, CancellationToken cancellationToken)
+    {
+        var addresses = await Dns.GetHostAddressesAsync(host, cancellationToken);
+        return addresses;
+    }
+}
+
+public static class CoverUrlPolicy
+{
+    public static bool IsAllowedHttps(string? url, IEnumerable<string>? allowedHosts)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || uri.IdnHost.Length == 0)
+        {
+            return false;
+        }
+
+        var allowed = false;
+        foreach (var host in allowedHosts ?? [])
+        {
+            if (string.Equals(host.Trim(), uri.IdnHost, StringComparison.OrdinalIgnoreCase))
+            {
+                allowed = true;
+                break;
+            }
+        }
+
+        if (!allowed)
+        {
+            return false;
+        }
+
+        return !IPAddress.TryParse(uri.IdnHost, out var literal) || !LanAddresses.IsBlockedTarget(literal);
+    }
+
+    public static bool IsAcceptableForSave(string? coverUrl, IEnumerable<string>? allowedHosts) =>
+        string.IsNullOrWhiteSpace(coverUrl) || IsAllowedHttps(coverUrl, allowedHosts);
+
+    public static async Task<bool> ResolvesToPublicHostAsync(
+        string url,
+        IHostAddressLookup lookup,
+        CancellationToken cancellationToken)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (IPAddress.TryParse(uri.IdnHost, out var literal))
+        {
+            return !LanAddresses.IsBlockedTarget(literal);
+        }
+
+        try
+        {
+            var addresses = await lookup.LookupAsync(uri.IdnHost, cancellationToken);
+            return addresses.Count > 0 && addresses.All(address => !LanAddresses.IsBlockedTarget(address));
+        }
+        catch (Exception ex) when (ex is SocketException or ArgumentException)
+        {
+            return false;
+        }
+    }
 }
 
 public static class LanAddresses
@@ -177,6 +276,61 @@ public static class LanAddresses
         }
 
         return false;
+    }
+
+    public static bool IsBlockedTarget(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        if (IPAddress.IsLoopback(address)
+            || address.Equals(IPAddress.Any)
+            || address.Equals(IPAddress.IPv6Any)
+            || address.Equals(IPAddress.None)
+            || address.Equals(IPAddress.IPv6None)
+            || IsLanOrLoopback(address))
+        {
+            return true;
+        }
+
+        if (address.AddressFamily == AddressFamily.InterNetwork)
+        {
+            var bytes = address.GetAddressBytes();
+            if (bytes[0] == 0 || bytes[0] >= 224)
+            {
+                return true;
+            }
+
+            if (bytes[0] == 100 && bytes[1] is >= 64 and <= 127)
+            {
+                return true;
+            }
+
+            if (bytes[0] == 192 && bytes[1] == 0 && bytes[2] is 0 or 2)
+            {
+                return true;
+            }
+
+            if (bytes[0] == 198 && bytes[1] == 51 && bytes[2] == 100)
+            {
+                return true;
+            }
+
+            if (bytes[0] == 198 && bytes[1] is 18 or 19)
+            {
+                return true;
+            }
+
+            if (bytes[0] == 203 && bytes[1] == 113)
+            {
+                return true;
+            }
+        }
+
+        return address.AddressFamily == AddressFamily.InterNetworkV6
+            && (address.IsIPv6Multicast || address.IsIPv6SiteLocal);
     }
 }
 

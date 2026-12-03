@@ -6,6 +6,13 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 
 if (args.Length == 2 && string.Equals(args[0], "--hash-pin", StringComparison.Ordinal))
 {
+    if (!PinRules.IsAcceptable(args[1], allowDevelopmentPin: false))
+    {
+        Console.Error.WriteLine("The staff PIN must be at least 6 digits.");
+        Environment.ExitCode = 1;
+        return;
+    }
+
     Console.WriteLine(PinHasher.Hash(args[1]));
     return;
 }
@@ -47,11 +54,12 @@ builder.Services.AddSingleton<IBookRepository, BookRepository>();
 builder.Services.AddSingleton<ILoanRepository, LoanRepository>();
 builder.Services.AddSingleton<IEventRepository, EventRepository>();
 builder.Services.AddSingleton<ILoanService, LoanService>();
+builder.Services.AddSingleton<IHostAddressLookup, DnsHostAddressLookup>();
 builder.Services.AddHttpClient<ICoverImageService, CoverImageService>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(4);
     client.DefaultRequestHeaders.UserAgent.ParseAdd("DIYLibrary/1.0 (kiosk cover cache)");
-});
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<IOpenLibraryClient, OpenLibraryClient>();
 builder.Services.AddSingleton<IAdminCredentialVerifier, AdminCredentialVerifier>();
 builder.Services.AddSingleton<AdminLoginThrottle>();
@@ -79,6 +87,20 @@ else
 {
     app.UseExceptionHandler("/Kiosk/Error");
 }
+
+app.Use(async (context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        var headers = context.Response.Headers;
+        headers["X-Content-Type-Options"] = "nosniff";
+        headers["X-Frame-Options"] = "DENY";
+        headers["Content-Security-Policy"] = "frame-ancestors 'none'";
+        headers["Referrer-Policy"] = "no-referrer";
+        return Task.CompletedTask;
+    });
+    await next();
+});
 
 app.UseStaticFiles();
 app.UseRouting();

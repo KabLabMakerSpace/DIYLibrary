@@ -19,13 +19,14 @@
             <i class="bi bi-key-fill text-warning" style="font-size: 5rem;" aria-hidden="true"></i>
             <h1 class="pulse-text display-4 fw-bold my-4">Staff PIN</h1>
         </div>
-        <p class="fs-5 text-center">This area manages books, members, and loans. It is limited to the kiosk and the local network.</p>
+        <p class="fs-5 text-center">This area manages books, members, and loans. On the Pi it is served only on this kiosk.</p>
         <form method="post" asp-area="Admin" asp-controller="Account" asp-action="Login" class="theme-panel p-4">
             @Html.AntiForgeryToken()
             <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
             <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
             <label class="form-label fw-bold fs-4" asp-for="Pin"></label>
             <input class="form-control form-control-lg mb-3 fs-3" asp-for="Pin" inputmode="numeric" autocomplete="off" autofocus />
+            <span class="text-danger d-block mb-3" asp-validation-for="Pin"></span>
             <button class="btn btn-warning w-100 rounded-3 fw-bold fs-3 py-3 border border-white border-2" type="submit">Unlock</button>
         </form>
         <p class="mt-4 text-center"><a class="btn btn-danger rounded-3 fw-bold fs-4" href="/">Back to the kiosk</a></p>

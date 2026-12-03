@@ -157,7 +157,7 @@ dotnet test DIYLibrary.slnx
 dotnet run --project DIYLibrary.Web
 ```
 
-`dotnet run` applies the SQL migrations on startup. Open http://localhost:5000. In Development the database is `DIYLibrary.Web/data/library.db`, and the app seeds two members and three books. The staff PIN is `1234` (development only; Production refuses a plaintext PIN).
+`dotnet run` applies the SQL migrations on startup. Open http://localhost:5000. In Development the database is `DIYLibrary.Web/data/library.db`, and the app seeds two members and three books. The Development staff PIN is `1234`. Every other PIN, including a Production hash, must be at least 6 digits. Production refuses a plaintext PIN.
 
 | Card | Member |
 | --- | --- |
@@ -172,7 +172,7 @@ dotnet run --project DIYLibrary.Web
 
 Scan one or more book tags into the book bag, then scan a membership card to borrow them. With an empty bag, a card shows that member's loans, and scanning a book they already have returns it. The session, including the bag, logs out after 30 seconds without input. Staff tools are at http://localhost:5000/Admin.
 
-Create a production PIN hash (do not commit it):
+Create a production PIN hash of at least 6 digits (do not commit `appsettings.Production.json`):
 
 ```bash
 dotnet run --project DIYLibrary.Web -- --hash-pin "your-pin"
@@ -190,7 +190,7 @@ Copy `publish/` and `deploy/` to the Pi, put the hash in `appsettings.Production
 sudo ./deploy/setup.sh /path/to/publish
 ```
 
-That installs `deploy/diylibrary.service` and a Chromium autostart entry that opens `http://localhost:5000` in kiosk mode. Details, including what is still stubbed, are in [docs/DESIGN.md](docs/DESIGN.md).
+That installs `deploy/diylibrary.service` and a Chromium autostart entry that opens `http://localhost:5000` in kiosk mode. The service listens on `127.0.0.1` only, so the kiosk and the staff PIN page stay on the Pi and are not sent in the clear across the LAN. Overdue email, Open Library import, and GPIO RFID are not implemented. Details are in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Roadmap
 

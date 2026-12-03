@@ -174,30 +174,43 @@ public sealed class LoanService : ILoanService
 
     public async Task<LoanResult> UndoManyAsync(long memberId, string action, IReadOnlyList<long> loanIds, CancellationToken cancellationToken = default)
     {
-        if (loanIds.Count == 0)
+        var ids = loanIds.Distinct().ToArray();
+        if (ids.Length == 0)
         {
             return LoanResult.Fail("There is nothing to undo.");
         }
 
-        LoanResult? last = null;
-        foreach (var loanId in loanIds.Distinct())
+        var successes = new List<LoanResult>();
+        var problems = new List<string>();
+        foreach (var loanId in ids)
         {
             var result = await UndoAsync(memberId, action, loanId, cancellationToken);
-            if (result.Succeeded)
+            if (result.Succeeded && result.Book is not null && result.Loan is not null)
             {
-                last = result;
+                successes.Add(result);
+            }
+            else
+            {
+                problems.Add($"Could not undo loan {loanId}: {result.Message}");
             }
         }
 
-        if (last?.Book is null || last.Loan is null)
+        if (successes.Count == 0)
         {
-            return LoanResult.Fail("There is nothing to undo.");
+            return LoanResult.Fail(string.Join(" ", problems));
         }
 
-        var message = action == KioskUndoAction.Borrow && loanIds.Count > 1
+        var last = successes[^1];
+        if (problems.Count > 0)
+        {
+            var message = $"Undid {successes.Count} of {ids.Length}. {string.Join(" ", problems)}";
+            return LoanResult.PartialFailure(LoanAction.Undone, message, last.Book!, last.Loan!, problems);
+        }
+
+        var okMessage = action == KioskUndoAction.Borrow && successes.Count > 1
             ? "Checkout undone. Those books are back on the shelf."
             : last.Message;
-        return LoanResult.Ok(LoanAction.Undone, message, last.Book, last.Loan);
+        return LoanResult.Ok(LoanAction.Undone, okMessage, last.Book!, last.Loan!);
     }
 
     public async Task<LoanResult> UndoAsync(long memberId, string action, long loanId, CancellationToken cancellationToken = default)

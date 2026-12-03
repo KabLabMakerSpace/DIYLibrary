@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Options;
 
 namespace DIYLibrary.Web.Areas.Admin.Controllers;
 
@@ -91,13 +92,20 @@ public sealed class AccountController : Controller
         ViewData["ReturnUrl"] = returnUrl;
         var key = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         var now = _time.GetUtcNow();
-        if (_throttle.IsLocked(key, now))
+        var remaining = _throttle.RemainingLock(key, now);
+        if (remaining is { } wait)
         {
-            ModelState.AddModelError(string.Empty, "Too many attempts. Wait a minute and try again.");
+            var seconds = Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds));
+            ModelState.AddModelError(string.Empty, $"Too many attempts. Wait {seconds} seconds and try again.");
             return View(form);
         }
 
-        if (!ModelState.IsValid || !_credentials.Verify(form.Pin))
+        if (!ModelState.IsValid)
+        {
+            return View(form);
+        }
+
+        if (!_credentials.Verify(form.Pin))
         {
             _throttle.RecordFailure(key, now);
             _logger.LogInformation("Admin PIN rejected.");
@@ -137,17 +145,20 @@ public sealed class BooksController : Controller
     private readonly IBookRepository _books;
     private readonly IEventRepository _events;
     private readonly IOpenLibraryClient _openLibrary;
+    private readonly LibraryOptions _options;
     private readonly TimeProvider _time;
 
     public BooksController(
         IBookRepository books,
         IEventRepository events,
         IOpenLibraryClient openLibrary,
+        IOptions<LibraryOptions> options,
         TimeProvider time)
     {
         _books = books;
         _events = events;
         _openLibrary = openLibrary;
+        _options = options.Value;
         _time = time;
     }
 
@@ -166,6 +177,12 @@ public sealed class BooksController : Controller
     {
         if (!ModelState.IsValid)
         {
+            return View(form);
+        }
+
+        if (!CoverUrlPolicy.IsAcceptableForSave(form.CoverUrl, _options.Covers.AllowedHosts))
+        {
+            ModelState.AddModelError(nameof(form.CoverUrl), "Use an https cover URL on an allowed host, or leave it blank.");
             return View(form);
         }
 
@@ -206,7 +223,7 @@ public sealed class BooksController : Controller
         var imported = await _openLibrary.LookupIsbnAsync(form.Isbn, cancellationToken);
         if (imported is null)
         {
-            TempData["Flash"] = "Open Library import is not implemented yet. Enter the title and author by hand.";
+            TempData["Flash"] = "Open Library import is not implemented. Enter the title and author by hand.";
             return RedirectToAction(nameof(Create));
         }
 

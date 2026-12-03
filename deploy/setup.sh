@@ -25,19 +25,20 @@ fi
 
 if command -v apt-get >/dev/null 2>&1; then
   apt-get update
-  apt-get install -y curl
+  apt-get install -y curl rsync
   apt-get install -y chromium || apt-get install -y chromium-browser || true
 fi
 
-mkdir -p "${INSTALL_DIR}"
-if command -v rsync >/dev/null 2>&1; then
-  rsync -a --delete \
-    --exclude data \
-    --exclude appsettings.Production.json \
-    "${PUBLISH}/" "${INSTALL_DIR}/"
-else
-  cp -a "${PUBLISH}/." "${INSTALL_DIR}/"
+if ! command -v rsync >/dev/null 2>&1; then
+  echo "rsync is required so an existing data/ directory and appsettings.Production.json are not overwritten." >&2
+  exit 1
 fi
+
+mkdir -p "${INSTALL_DIR}"
+rsync -a --delete \
+  --exclude data \
+  --exclude appsettings.Production.json \
+  "${PUBLISH}/" "${INSTALL_DIR}/"
 
 mkdir -p "${INSTALL_DIR}/data/backups"
 chown -R diylibrary:diylibrary "${INSTALL_DIR}/data"

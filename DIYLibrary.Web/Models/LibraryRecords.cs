@@ -5,7 +5,6 @@ public sealed class Member
     public long Id { get; set; }
     public string Name { get; set; } = "";
     public string CardBarcode { get; set; } = "";
-    public string? PinHash { get; set; }
     public string? Email { get; set; }
     public string? Phone { get; set; }
     public bool IsActive { get; set; } = true;
@@ -98,7 +97,9 @@ public enum LoanAction
 public sealed class LoanResult
 {
     public bool Succeeded { get; init; }
+    public bool Partial { get; init; }
     public string Message { get; init; } = "";
+    public IReadOnlyList<string> Problems { get; init; } = [];
     public LoanAction? Action { get; init; }
     public Book? Book { get; init; }
     public Loan? Loan { get; init; }
@@ -114,6 +115,23 @@ public sealed class LoanResult
         };
 
     public static LoanResult Fail(string message) => new() { Succeeded = false, Message = message };
+
+    public static LoanResult PartialFailure(
+        LoanAction action,
+        string message,
+        Book book,
+        Loan loan,
+        IReadOnlyList<string> problems) =>
+        new()
+        {
+            Succeeded = false,
+            Partial = true,
+            Action = action,
+            Message = message,
+            Book = book,
+            Loan = loan,
+            Problems = problems
+        };
 }
 
 public sealed class BagItem
@@ -154,6 +172,7 @@ public sealed class KioskViewModel
 public sealed class KioskHomeViewModel
 {
     public IReadOnlyList<Book> Books { get; set; } = [];
+    public int CatalogCount { get; set; }
 }
 
 public sealed class DashboardViewModel
