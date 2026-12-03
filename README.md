@@ -190,7 +190,7 @@ Copy `publish/` and `deploy/` to the Pi, put the hash in `appsettings.Production
 sudo ./deploy/setup.sh /path/to/publish
 ```
 
-That installs `deploy/diylibrary.service` and a Chromium autostart entry that opens `http://localhost:5000` in kiosk mode. The service listens on `127.0.0.1` only, so the kiosk and the staff PIN page stay on the Pi and are not sent in the clear across the LAN. Overdue email, Open Library import, and GPIO RFID are not implemented. Details are in [docs/DESIGN.md](docs/DESIGN.md).
+That installs `deploy/diylibrary.service` and a Chromium autostart entry that opens `http://localhost:5000` in kiosk mode. The service listens on `127.0.0.1` only, so the kiosk and the staff PIN page stay on the Pi and are not sent in the clear across the LAN. The kiosk footer shows a QR code for this repository. It is drawn in the app from `RepoQr.Url`; change that string and restart to regenerate it. Overdue email, Open Library import, and GPIO RFID are not implemented. Details are in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Roadmap
 

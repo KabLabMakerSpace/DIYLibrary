@@ -29,12 +29,15 @@ public sealed class KioskFlowTests : IAsyncDisposable
         Assert.Equal("no-referrer", response.Headers.GetValues("Referrer-Policy").Single());
         Assert.False(response.Headers.Contains("Strict-Transport-Security"));
         Assert.Contains("Touch To Borrow", home, StringComparison.Ordinal);
+        Assert.Contains("Scan to visit the repo", home, StringComparison.Ordinal);
+        Assert.Contains("<svg", home, StringComparison.Ordinal);
         Assert.Contains("Start", home, StringComparison.Ordinal);
         Assert.Contains(SampleCatalog.NormanTitle, home, StringComparison.Ordinal);
         Assert.Contains("/Kiosk/Cover/", home, StringComparison.Ordinal);
 
         var checkout = await client.GetStringAsync("/Kiosk/Checkout");
         Assert.Contains("Scan a book", checkout, StringComparison.Ordinal);
+        Assert.Contains("Scan to visit the repo", checkout, StringComparison.Ordinal);
         Assert.Contains("does not check that book out", home, StringComparison.Ordinal);
     }
 

@@ -9,14 +9,21 @@ html {
 body.kiosk {
   --bs-bg-opacity: 1;
   background-color: #86b6fe !important;
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   padding-right: 20px;
 }
 
+.kiosk-stage {
+  min-height: 0;
+  overflow: hidden;
+}
+
 .kiosk-main {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
   padding-bottom: 1rem;
 }
@@ -58,6 +65,7 @@ body.kiosk {
 .kiosk-dock {
   position: sticky;
   bottom: 0;
+  flex-shrink: 0;
   padding: 0.75rem 0 0.25rem;
   background: transparent;
 }
@@ -126,4 +134,41 @@ input:focus-visible {
   .kiosk-dock .btn {
     min-height: 64px;
   }
+
+  .kiosk-footer-card svg {
+    width: 6.5rem;
+    height: 6.5rem;
+  }
+}
+
+.kiosk-footer {
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0 1rem 0.6rem;
+}
+
+.kiosk-footer-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: #fff;
+  color: #212529;
+  border-radius: 16px;
+  padding: 0.35rem 0.9rem 0.35rem 0.35rem;
+  border: 3px solid #fff;
+}
+
+.kiosk-footer-card svg {
+  width: 8rem;
+  height: 8rem;
+  display: block;
+}
+
+.kiosk-footer-card p {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1.35rem;
+  line-height: 1.2;
+  max-width: 9.5rem;
 }
