@@ -11,7 +11,7 @@ fi
 PUBLISH="${1:-}"
 if [[ -z "${PUBLISH}" || ! -x "${PUBLISH}/DIYLibrary.Web" ]]; then
   echo "Pass the folder that contains the self-contained DIYLibrary.Web binary." >&2
-  echo "Build it with: dotnet publish src/DIYLibrary.Web -c Release -r linux-arm64 --self-contained true -o publish" >&2
+  echo "Build it with: dotnet publish DIYLibrary.Web -c Release -r linux-arm64 --self-contained true -o publish" >&2
   exit 1
 fi
 

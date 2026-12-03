@@ -135,7 +135,7 @@ A book has at most one open loan (`ReturnedAt IS NULL`), enforced with a partial
 ## Planned project layout
 
 ```
-src/DIYLibrary.Web/
+DIYLibrary.Web/
   Areas/Admin/            Admin controllers and views
   Controllers/            KioskController, BooksController, MembersController, LoansController
   Data/                   DbConnectionFactory, repositories (Dapper), Migrations/*.sql
@@ -143,7 +143,7 @@ src/DIYLibrary.Web/
   Services/               LoanService, OpenLibraryClient, ReminderService, RfidReaderService, BackupService
   Views/Kiosk/            Touch-optimized kiosk views
   wwwroot/js/scan.js      Captures scanner and RFID keyboard input
-tests/DIYLibrary.Tests/
+DIYLibrary.Tests/
 deploy/                   systemd unit, kiosk autostart, setup script
 ```
 
@@ -154,10 +154,10 @@ Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 ```bash
 dotnet restore DIYLibrary.slnx
 dotnet test DIYLibrary.slnx
-dotnet run --project src/DIYLibrary.Web
+dotnet run --project DIYLibrary.Web
 ```
 
-`dotnet run` applies the SQL migrations on startup. Open http://localhost:5000. In Development the database is `src/DIYLibrary.Web/data/library.db`, and the app seeds two members and three books. The staff PIN is `1234` (development only; Production refuses a plaintext PIN).
+`dotnet run` applies the SQL migrations on startup. Open http://localhost:5000. In Development the database is `DIYLibrary.Web/data/library.db`, and the app seeds two members and three books. The staff PIN is `1234` (development only; Production refuses a plaintext PIN).
 
 | Card | Member |
 | --- | --- |
@@ -175,13 +175,13 @@ Scan one or more book tags into the book bag, then scan a membership card to bor
 Create a production PIN hash (do not commit it):
 
 ```bash
-dotnet run --project src/DIYLibrary.Web -- --hash-pin "your-pin"
+dotnet run --project DIYLibrary.Web -- --hash-pin "your-pin"
 ```
 
 Publish a self-contained build for the Pi:
 
 ```bash
-dotnet publish src/DIYLibrary.Web -c Release -r linux-arm64 --self-contained true -o publish
+dotnet publish DIYLibrary.Web -c Release -r linux-arm64 --self-contained true -o publish
 ```
 
 Copy `publish/` and `deploy/` to the Pi, put the hash in `appsettings.Production.json` (see `deploy/appsettings.Production.example.json`), then:
