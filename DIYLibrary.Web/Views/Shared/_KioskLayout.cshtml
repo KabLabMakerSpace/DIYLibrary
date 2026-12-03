@@ -27,9 +27,17 @@
     <form id="kiosk-logout" method="post" action="@Url.Action("Logout", "Kiosk")" hidden>
         @Html.AntiForgeryToken()
     </form>
-    <div class="container d-flex flex-column flex-grow-1 py-3">
+    <div class="container kiosk-stage d-flex flex-column flex-grow-1 py-3">
         @RenderBody()
     </div>
+    <footer class="kiosk-footer">
+        <div class="kiosk-footer-card">
+            <div class="repo-qr" aria-hidden="true">
+                @Html.Raw(RepoQr.Markup)
+            </div>
+            <p>Scan to visit the repo</p>
+        </div>
+    </footer>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
     <script src="~/js/scan.js" asp-append-version="true"></script>
