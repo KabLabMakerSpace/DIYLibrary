@@ -24,6 +24,9 @@
       data-logout-url="@Url.Action("Logout", "Kiosk")"
       data-pulse-url="@Url.Action("Pulse", "Kiosk")"
       data-flash-kind="@flashKind">
+    <form id="kiosk-logout" method="post" action="@Url.Action("Logout", "Kiosk")" hidden>
+        @Html.AntiForgeryToken()
+    </form>
     <div class="container d-flex flex-column flex-grow-1 py-3">
         @RenderBody()
     </div>

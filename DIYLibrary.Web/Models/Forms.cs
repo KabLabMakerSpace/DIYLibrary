@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using DIYLibrary.Web.Services;
+using Microsoft.Extensions.Hosting;
 
 namespace DIYLibrary.Web.Models;
 
@@ -6,7 +8,28 @@ public sealed class PinForm
 {
     [Required(ErrorMessage = "Enter the staff PIN.")]
     [DataType(DataType.Password)]
+    [StaffPin]
     public string Pin { get; set; } = "";
+}
+
+public sealed class StaffPinAttribute : ValidationAttribute
+{
+    public StaffPinAttribute() => ErrorMessage = "Enter a staff PIN of at least 6 digits.";
+
+    protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
+    {
+        var pin = value as string ?? "";
+        if (pin.Length == 0)
+        {
+            return ValidationResult.Success;
+        }
+
+        var environment = validationContext.GetService(typeof(IHostEnvironment)) as IHostEnvironment;
+        var allowDevelopmentPin = environment is not null && !environment.IsProduction();
+        return PinRules.IsAcceptable(pin, allowDevelopmentPin)
+            ? ValidationResult.Success
+            : new ValidationResult(ErrorMessage);
+    }
 }
 
 public sealed class MemberForm

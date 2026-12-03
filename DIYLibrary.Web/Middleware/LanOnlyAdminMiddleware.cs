@@ -14,22 +14,26 @@ public sealed class LanOnlyAdminMiddleware
         _logger = logger;
     }
 
-    public async Task InvokeAsync(HttpContext context, IOptions<LibraryOptions> options)
+    public async Task InvokeAsync(HttpContext context, IOptions<LibraryOptions> options, IHostEnvironment environment)
     {
-        var remote = context.Connection.RemoteIpAddress;
-        // A missing peer address means an in-process or local socket connection.
-        // TCP clients always present an address, and public ones are rejected.
-        var allowed = remote is null || LanAddresses.IsLanOrLoopback(remote);
-        if (options.Value.Admin.LanOnly
-            && context.Request.Path.StartsWithSegments("/Admin")
-            && !allowed)
+        if (!options.Value.Admin.LanOnly || !context.Request.Path.StartsWithSegments("/Admin"))
         {
-            _logger.LogWarning("Blocked admin request from {RemoteAddress}.", remote);
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsync("Admin is only available from the kiosk and the local network.");
+            await _next(context);
             return;
         }
 
-        await _next(context);
+        var remote = context.Connection.RemoteIpAddress;
+        var allowed = remote is not null
+            ? LanAddresses.IsLanOrLoopback(remote)
+            : !environment.IsProduction();
+        if (allowed)
+        {
+            await _next(context);
+            return;
+        }
+
+        _logger.LogWarning("Blocked admin request from {RemoteAddress}.", remote);
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsync("Admin is only available from the kiosk and the local network.");
     }
 }

@@ -2,6 +2,8 @@ using System.Net;
 using DIYLibrary.Web.Middleware;
 using DIYLibrary.Web.Services;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -22,25 +24,74 @@ public sealed class LanAccessTests
         Assert.Equal(expected, LanAddresses.IsLanOrLoopback(IPAddress.Parse(address)));
     }
 
+    [Theory]
+    [InlineData("8.8.8.8", false)]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("10.1.2.3", true)]
+    [InlineData("169.254.1.1", true)]
+    [InlineData("0.0.0.1", true)]
+    [InlineData("100.64.0.1", true)]
+    public void Blocks_non_public_cover_targets(string address, bool blocked)
+    {
+        Assert.Equal(blocked, LanAddresses.IsBlockedTarget(IPAddress.Parse(address)));
+    }
+
     [Fact]
     public async Task Public_clients_cannot_open_admin()
     {
+        var (context, called) = await InvokeAsync("8.8.8.8", Environments.Production);
+
+        Assert.False(called());
+        Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Production_rejects_a_missing_client_address()
+    {
+        var (context, called) = await InvokeAsync(null, Environments.Production);
+
+        Assert.False(called());
+        Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Development_allows_a_missing_client_address()
+    {
+        var (context, called) = await InvokeAsync(null, Environments.Development);
+
+        Assert.True(called());
+        Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
+    }
+
+    private static async Task<(DefaultHttpContext Context, Func<bool> Called)> InvokeAsync(string? address, string environment)
+    {
         var context = new DefaultHttpContext();
         context.Request.Path = "/Admin/Dashboard";
-        context.Connection.RemoteIpAddress = IPAddress.Parse("8.8.8.8");
+        context.Connection.RemoteIpAddress = address is null ? null : IPAddress.Parse(address);
         context.Response.Body = new MemoryStream();
         var called = false;
         var middleware = new LanOnlyAdminMiddleware(
             _ =>
             {
                 called = true;
+                context.Response.StatusCode = StatusCodes.Status200OK;
                 return Task.CompletedTask;
             },
             NullLogger<LanOnlyAdminMiddleware>.Instance);
 
-        await middleware.InvokeAsync(context, Options.Create(new LibraryOptions()));
+        await middleware.InvokeAsync(
+            context,
+            Options.Create(new LibraryOptions()),
+            new TestEnv(environment));
+        return (context, () => called);
+    }
 
-        Assert.False(called);
-        Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
+    private sealed class TestEnv : IHostEnvironment
+    {
+        public TestEnv(string name) => EnvironmentName = name;
+        public string EnvironmentName { get; set; }
+        public string ApplicationName { get; set; } = "tests";
+        public string ContentRootPath { get; set; } = ".";
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

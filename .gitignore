@@ -425,8 +425,9 @@ FodyWeavers.xsd
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
 
-# DIYLibrary local databases and backups
+# DIYLibrary local databases, backups, and the production PIN hash
 data/
+appsettings.Production.json
 *.db
 *.db-wal
 *.db-shm

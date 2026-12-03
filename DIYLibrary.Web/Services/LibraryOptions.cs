@@ -22,6 +22,7 @@ public sealed class LibraryOptions
     public BackupOptions Backup { get; set; } = new();
     public ScheduleOptions Reminder { get; set; } = new();
     public AdminOptions Admin { get; set; } = new();
+    public CoverOptions Covers { get; set; } = new();
 }
 
 public sealed class SmtpOptions
@@ -43,6 +44,11 @@ public sealed class BackupOptions
 public sealed class ScheduleOptions
 {
     public int HourLocal { get; set; } = 2;
+}
+
+public sealed class CoverOptions
+{
+    public string[] AllowedHosts { get; set; } = ["covers.openlibrary.org"];
 }
 
 public sealed class AdminOptions
@@ -100,6 +106,11 @@ public static class LibraryOptionsValidator
                 throw new InvalidOperationException(
                     "Library:Admin:PinHash is required in Production. Create one with: DIYLibrary.Web --hash-pin <pin>");
             }
+        }
+        else if (pin.Length > 0 && !PinRules.IsAcceptable(pin, allowDevelopmentPin: true))
+        {
+            throw new InvalidOperationException(
+                "Library:Admin:Pin must be at least 6 digits. Outside Production, the only shorter PIN is the Development sample 1234.");
         }
         else if (pin.Length == 0 && !PinHasher.LooksValid(hash))
         {

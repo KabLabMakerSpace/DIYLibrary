@@ -51,7 +51,11 @@ public sealed class KioskController : Controller
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
         var books = await _books.ListAsync(cancellationToken);
-        return View("Home", new KioskHomeViewModel { Books = books });
+        return View("Home", new KioskHomeViewModel
+        {
+            CatalogCount = books.Count,
+            Books = books.Where(book => book.Status == BookStatus.Available).ToList()
+        });
     }
 
     [HttpGet]
@@ -151,8 +155,8 @@ public sealed class KioskController : Controller
         return RedirectToAction(nameof(Checkout));
     }
 
-    [HttpGet]
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> Logout(CancellationToken cancellationToken)
     {
         if (TryGetMemberId(out var memberId))
@@ -343,7 +347,7 @@ public sealed class KioskController : Controller
         TempData["ConfirmAction"] = result.Action.Value.ToString();
         TempData["ConfirmTitle"] = result.Book.Title;
         TempData["ConfirmAuthor"] = result.Book.Author;
-        if (CoverUrls.IsHttp(result.Book.CoverUrl))
+        if (CoverUrls.IsHttps(result.Book.CoverUrl))
         {
             TempData["ConfirmCover"] = result.Book.CoverUrl;
         }
@@ -372,7 +376,7 @@ public sealed class KioskController : Controller
             {
                 Title = item.Book!.Title,
                 Author = item.Book.Author,
-                CoverUrl = CoverUrls.IsHttp(item.Book.CoverUrl) ? item.Book.CoverUrl : null,
+                CoverUrl = CoverUrls.IsHttps(item.Book.CoverUrl) ? item.Book.CoverUrl : null,
                 DueAt = item.Loan!.DueAt
             })
             .ToList();

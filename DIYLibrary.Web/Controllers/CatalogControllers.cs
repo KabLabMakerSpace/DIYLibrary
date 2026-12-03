@@ -1,10 +1,11 @@
-using System.Globalization;
 using DIYLibrary.Web.Data;
 using DIYLibrary.Web.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DIYLibrary.Web.Controllers;
 
+[Authorize]
 public sealed class BooksController : Controller
 {
     private readonly IBookRepository _books;
@@ -56,7 +57,7 @@ public sealed class BooksController : Controller
         {
             return StatusCode(StatusCodes.Status501NotImplemented, new
             {
-                message = "Open Library import is not implemented yet. Add the book by hand in the admin area."
+                message = "Open Library import is not implemented. Add the book by hand in the admin area."
             });
         }
 
@@ -64,6 +65,7 @@ public sealed class BooksController : Controller
     }
 }
 
+[Authorize]
 public sealed class MembersController : Controller
 {
     private readonly IMemberRepository _members;
@@ -88,72 +90,17 @@ public sealed class MembersController : Controller
     }
 }
 
+[Authorize]
 public sealed class LoansController : Controller
 {
     private readonly ILoanRepository _loans;
-    private readonly ILoanService _loanService;
 
-    public LoansController(ILoanRepository loans, ILoanService loanService)
-    {
-        _loans = loans;
-        _loanService = loanService;
-    }
+    public LoansController(ILoanRepository loans) => _loans = loans;
 
     [HttpGet]
     public async Task<IActionResult> Open(long memberId, CancellationToken cancellationToken)
     {
-        if (!CanSee(memberId))
-        {
-            return Unauthorized();
-        }
-
         var loans = await _loans.ListOpenByMemberAsync(memberId, cancellationToken);
         return Json(loans);
-    }
-
-    [HttpPost]
-    [IgnoreAntiforgeryToken]
-    public async Task<IActionResult> Toggle(string? code, CancellationToken cancellationToken)
-    {
-        if (!string.Equals(Request.Headers["X-DIYLibrary"], "1", StringComparison.Ordinal))
-        {
-            return BadRequest(new { message = "Missing X-DIYLibrary header." });
-        }
-
-        if (!TryGetSessionMember(out var memberId))
-        {
-            return Unauthorized();
-        }
-
-        var result = await _loanService.ToggleAsync(memberId, code ?? "", cancellationToken);
-        if (!result.Succeeded)
-        {
-            return BadRequest(new { message = result.Message });
-        }
-
-        return Json(new
-        {
-            action = result.Action.ToString(),
-            message = result.Message,
-            bookId = result.Book?.Id,
-            title = result.Book?.Title,
-            dueAt = result.Loan?.DueAt
-        });
-    }
-
-    private bool CanSee(long memberId)
-    {
-        if (User.Identity?.IsAuthenticated == true)
-        {
-            return true;
-        }
-
-        return TryGetSessionMember(out var sessionMember) && sessionMember == memberId;
-    }
-
-    private bool TryGetSessionMember(out long memberId)
-    {
-        var raw = HttpContext.Session.GetString(KioskSession.MemberId);
-        return long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out memberId);
     }
 }

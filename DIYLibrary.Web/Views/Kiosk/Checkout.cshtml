@@ -56,7 +56,7 @@
                     @foreach (var line in Model.ConfirmLines)
                     {
                         <div class="d-flex gap-3 align-items-center mb-3">
-                            @if (CoverUrls.IsHttp(line.CoverUrl))
+                            @if (CoverUrls.IsHttps(line.CoverUrl))
                             {
                                 <img class="confirm-cover rounded" src="@line.CoverUrl" alt="" />
                             }
@@ -75,7 +75,7 @@
             else if (!string.IsNullOrEmpty(Model.ConfirmTitle))
             {
                 <div class="d-flex gap-3 align-items-center text-dark mb-3">
-                    @if (CoverUrls.IsHttp(Model.ConfirmCover))
+                    @if (CoverUrls.IsHttps(Model.ConfirmCover))
                     {
                         <img class="confirm-cover rounded" src="@Model.ConfirmCover" alt="" />
                     }

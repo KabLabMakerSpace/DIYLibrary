@@ -1,4 +1,5 @@
 using DIYLibrary.Web.Models;
+using Microsoft.Extensions.Options;
 
 namespace DIYLibrary.Web.Services;
 
@@ -11,20 +12,28 @@ public sealed class CoverImageService : ICoverImageService
 {
     private static readonly TimeSpan MissTtl = TimeSpan.FromMinutes(10);
     private readonly HttpClient _http;
-    private readonly string _contentRoot;
     private readonly string _cacheDirectory;
+    private readonly string[] _allowedHosts;
+    private readonly IHostAddressLookup _addresses;
     private readonly TimeProvider _time;
     private readonly ILogger<CoverImageService> _logger;
     private readonly Dictionary<string, DateTimeOffset> _misses = new();
     private readonly object _gate = new();
 
-    public CoverImageService(HttpClient http, IHostEnvironment environment, TimeProvider time, ILogger<CoverImageService> logger)
+    public CoverImageService(
+        HttpClient http,
+        IHostEnvironment environment,
+        TimeProvider time,
+        ILogger<CoverImageService> logger,
+        IOptions<LibraryOptions> options,
+        IHostAddressLookup addresses)
     {
         _http = http;
         _time = time;
         _logger = logger;
-        _contentRoot = environment.ContentRootPath;
-        _cacheDirectory = Path.Combine(_contentRoot, "data", "covers");
+        _addresses = addresses;
+        _allowedHosts = options.Value.Covers.AllowedHosts ?? [];
+        _cacheDirectory = Path.Combine(environment.ContentRootPath, "data", "covers");
     }
 
     public async Task<byte[]?> TryGetAsync(Book book, CancellationToken cancellationToken = default)
@@ -86,8 +95,19 @@ public sealed class CoverImageService : ICoverImageService
 
     private async Task<byte[]?> TryDownloadAsync(string url, CancellationToken cancellationToken)
     {
+        if (!CoverUrlPolicy.IsAllowedHttps(url, _allowedHosts))
+        {
+            return null;
+        }
+
         try
         {
+            if (!await CoverUrlPolicy.ResolvesToPublicHostAsync(url, _addresses, cancellationToken))
+            {
+                _logger.LogInformation("Refused cover URL {Url} because the host is not a public address.", url);
+                return null;
+            }
+
             using var response = await _http.GetAsync(url, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
@@ -106,7 +126,7 @@ public sealed class CoverImageService : ICoverImageService
 
     private IEnumerable<string> CandidateUrls(Book book)
     {
-        if (CoverUrls.IsHttp(book.CoverUrl))
+        if (CoverUrlPolicy.IsAllowedHttps(book.CoverUrl, _allowedHosts))
         {
             yield return book.CoverUrl!;
         }
@@ -115,7 +135,8 @@ public sealed class CoverImageService : ICoverImageService
         if (isbn.Length is 10 or 13)
         {
             var openLibrary = $"https://covers.openlibrary.org/b/isbn/{isbn}-L.jpg";
-            if (!string.Equals(book.CoverUrl, openLibrary, StringComparison.OrdinalIgnoreCase))
+            if (CoverUrlPolicy.IsAllowedHttps(openLibrary, _allowedHosts)
+                && !string.Equals(book.CoverUrl, openLibrary, StringComparison.OrdinalIgnoreCase))
             {
                 yield return openLibrary;
             }
@@ -136,22 +157,32 @@ public sealed class CoverImageService : ICoverImageService
 
     private byte[]? TryReadStored(string? coverUrl)
     {
-        if (string.IsNullOrWhiteSpace(coverUrl) || CoverUrls.IsHttp(coverUrl))
+        if (string.IsNullOrWhiteSpace(coverUrl) || coverUrl.Contains("://", StringComparison.Ordinal) || Path.IsPathRooted(coverUrl))
         {
             return null;
         }
 
-        var relative = coverUrl.TrimStart('~', '/').Replace('/', Path.DirectorySeparatorChar);
-        var rooted = Path.IsPathRooted(coverUrl)
-            ? coverUrl
-            : Path.Combine(_contentRoot, "wwwroot", relative);
-        if (!File.Exists(rooted))
+        var name = coverUrl.Trim().Replace('\\', '/').TrimStart('/');
+        var cacheRoot = Path.GetFullPath(_cacheDirectory);
+        var candidate = Path.GetFullPath(Path.Combine(cacheRoot, name.Replace('/', Path.DirectorySeparatorChar)));
+        if (!IsInside(cacheRoot, candidate) || !File.Exists(candidate))
         {
             return null;
         }
 
-        var bytes = File.ReadAllBytes(rooted);
+        var bytes = File.ReadAllBytes(candidate);
         return IsUsableImage(bytes) ? bytes : null;
+    }
+
+    private static bool IsInside(string root, string candidate)
+    {
+        var fullRoot = Path.GetFullPath(root);
+        if (!fullRoot.EndsWith(Path.DirectorySeparatorChar))
+        {
+            fullRoot += Path.DirectorySeparatorChar;
+        }
+
+        return Path.GetFullPath(candidate).StartsWith(fullRoot, StringComparison.Ordinal);
     }
 
     private bool IsMiss(string url)

@@ -49,6 +49,12 @@ body.kiosk {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .pulse-text {
+    animation: none;
+  }
+}
+
 .kiosk-dock {
   position: sticky;
   bottom: 0;
