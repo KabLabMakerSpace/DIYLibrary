@@ -347,7 +347,7 @@ The backup uses the SQLite online backup API so a writer in the middle of a chec
 Hash a PIN with:
 
 ```bash
-dotnet run --project src/DIYLibrary.Web -- --hash-pin "your-pin"
+dotnet run --project DIYLibrary.Web -- --hash-pin "your-pin"
 ```
 
 On a published Pi build, run `/opt/diylibrary/DIYLibrary.Web --hash-pin` instead. Put the line in `Library:Admin:PinHash` and leave `Pin` empty.
@@ -359,7 +359,7 @@ Startup validates the options and will not serve traffic with an unknown RFID mo
 1. On a build machine with the .NET 10 SDK:
 
 ```bash
-dotnet publish src/DIYLibrary.Web -c Release -r linux-arm64 --self-contained true -o publish
+dotnet publish DIYLibrary.Web -c Release -r linux-arm64 --self-contained true -o publish
 ```
 
 2. Copy `publish/` and `deploy/` to the Pi.
@@ -404,7 +404,7 @@ Unexpected exceptions in Production render a short kiosk error page with a reque
 
 ## Testing strategy
 
-Tests are xUnit in `tests/DIYLibrary.Tests`. They use real SQLite files in a temp directory, the embedded migration, and Dapper. They do not mock the database, because the partial unique index is the rule we care about.
+Tests are xUnit in `DIYLibrary.Tests`. They use real SQLite files in a temp directory, the embedded migration, and Dapper. They do not mock the database, because the partial unique index is the rule we care about.
 
 - `LoanServiceTests` cover borrow and return, the 14 day due instant, ISBN lookup, two copies of one ISBN, a second member blocked from an open loan, inactive members, unknown tags, undo of checkout and return, staff force-return, and a raw second insert that must hit SQLite constraint 19.
 - `LanAccessTests` cover private versus public addresses and a middleware rejection of a public client.
