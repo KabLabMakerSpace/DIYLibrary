@@ -1,7 +1,7 @@
 @model KioskHomeViewModel
 <div class="kiosk-main text-center">
     <div class="d-flex justify-content-between align-items-start mb-2">
-        <div class="fw-bolder text-uppercase">DIYLibrary</div>
+        <div class="fw-bolder">@Configuration["BrandName"]</div>
         <a class="btn btn-danger rounded-3 fw-bold fs-4 px-4" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">Librarian</a>
     </div>
 
