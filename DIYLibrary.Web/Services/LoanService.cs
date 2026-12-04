@@ -293,10 +293,10 @@ public sealed class LoanService : ILoanService
         }
 
         var returnedAt = _time.GetUtcNow();
-        await _loans.ReturnAsync(loan, returnedAt, LibraryEventType.StaffReturn, $"Staff return of \"{book.Title}\".", cancellationToken);
+        await _loans.ReturnAsync(loan, returnedAt, LibraryEventType.LibrarianReturn, $"Librarian return of \"{book.Title}\".", cancellationToken);
         loan.ReturnedAt = returnedAt;
         book.Status = BookStatus.Available;
-        _logger.LogInformation("Staff returned loan {LoanId}.", loanId);
+        _logger.LogInformation("Librarian returned loan {LoanId}.", loanId);
         return LoanResult.Ok(LoanAction.Returned, $"Returned {book.Title}.", book, loan);
     }
 

@@ -13,10 +13,10 @@
         <nav class="navbar navbar-expand-sm navbar-light bg-primary fw-bolder border-bottom box-shadow mb-3">
             <div class="container-fluid">
                 <a class="navbar-brand" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">DIYLibrary</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#staffNav" aria-controls="staffNav" aria-expanded="false" aria-label="Toggle navigation">
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#librarianNav" aria-controls="librarianNav" aria-expanded="false" aria-label="Toggle navigation">
                     <span class="navbar-toggler-icon"></span>
                 </button>
-                <div class="collapse navbar-collapse" id="staffNav">
+                <div class="collapse navbar-collapse" id="librarianNav">
                     <ul class="navbar-nav flex-grow-1">
                         <li class="nav-item"><a class="nav-link text-dark" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">Home</a></li>
                         <li class="nav-item"><a class="nav-link text-dark" asp-area="Admin" asp-controller="Books" asp-action="Index">Books</a></li>
@@ -26,6 +26,7 @@
                     </ul>
                     @if (User.Identity?.IsAuthenticated == true)
                     {
+                        <span class="me-3"><i class="bi bi-person-badge-fill" aria-hidden="true"></i> @User.Identity.Name</span>
                         <form method="post" asp-area="Admin" asp-controller="Account" asp-action="Logout">
                             @Html.AntiForgeryToken()
                             <button class="btn btn-danger rounded-3 fw-bold" type="submit">Log out</button>

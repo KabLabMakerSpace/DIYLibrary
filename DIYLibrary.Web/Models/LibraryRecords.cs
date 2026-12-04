@@ -8,6 +8,7 @@ public sealed class Member
     public string? Email { get; set; }
     public string? Phone { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool IsLibrarian { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
 
@@ -78,7 +79,8 @@ public static class LibraryEventType
     public const string MemberCreated = "MemberCreated";
     public const string BookCreated = "BookCreated";
     public const string MemberUpdated = "MemberUpdated";
-    public const string StaffReturn = "StaffReturn";
+    public const string LibrarianReturn = "LibrarianReturn";
+    public const string LibrarianLogin = "LibrarianLogin";
 }
 
 public static class KioskUndoAction

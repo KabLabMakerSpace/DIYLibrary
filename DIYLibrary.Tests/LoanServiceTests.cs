@@ -222,16 +222,11 @@ public sealed class LoanServiceTests
     }
 
     [Fact]
-    public void Production_refuses_a_plaintext_admin_pin()
+    public void Options_validation_no_longer_needs_an_admin_pin()
     {
-        var plaintext = new LibraryOptions { Admin = new AdminOptions { Pin = "1234" } };
-        var hashed = new LibraryOptions { Admin = new AdminOptions { PinHash = PinHasher.Hash("246810") } };
-
-        Assert.Throws<InvalidOperationException>(() => LibraryOptionsValidator.Validate(plaintext, production: true));
-        LibraryOptionsValidator.Validate(hashed, production: true);
-        Assert.True(PinHasher.Verify("246810", hashed.Admin.PinHash));
-        Assert.False(PinHasher.Verify("000000", hashed.Admin.PinHash));
+        LibraryOptionsValidator.Validate(new LibraryOptions(), production: true);
+        LibraryOptionsValidator.Validate(new LibraryOptions(), production: false);
         Assert.Throws<InvalidOperationException>(() =>
-            LibraryOptionsValidator.Validate(new LibraryOptions { Admin = new AdminOptions { Pin = "9999" } }, production: false));
+            LibraryOptionsValidator.Validate(new LibraryOptions { LoanDays = 0 }, production: true));
     }
 }

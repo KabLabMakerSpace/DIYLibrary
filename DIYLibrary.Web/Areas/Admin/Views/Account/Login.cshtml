@@ -1,6 +1,6 @@
-@model PinForm
+@model LibrarianLoginForm
 @{
-    ViewData["Title"] = "Staff PIN";
+    ViewData["Title"] = "Librarian sign-in";
     Layout = null;
 }
 <!DOCTYPE html>
@@ -8,7 +8,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Staff PIN - DIYLibrary</title>
+    <title>Librarian sign-in - DIYLibrary</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
@@ -16,17 +16,17 @@
 <body class="theme-app bg-primary">
     <main class="container py-5" style="max-width: 36rem;">
         <div class="text-center">
-            <i class="bi bi-key-fill text-warning" style="font-size: 5rem;" aria-hidden="true"></i>
-            <h1 class="pulse-text display-4 fw-bold my-4">Staff PIN</h1>
+            <i class="bi bi-person-badge-fill text-warning" style="font-size: 5rem;" aria-hidden="true"></i>
+            <h1 class="pulse-text display-4 fw-bold my-4">Librarian</h1>
         </div>
-        <p class="fs-5 text-center">This area manages books, members, and loans. On the Pi it is served only on this kiosk.</p>
+        <p class="fs-5 text-center">Scan your membership card to manage books, members, and loans. Only members marked as librarians can open this area. On the Pi it is served only on this kiosk.</p>
         <form method="post" asp-area="Admin" asp-controller="Account" asp-action="Login" class="theme-panel p-4">
             @Html.AntiForgeryToken()
             <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
             <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
-            <label class="form-label fw-bold fs-4" asp-for="Pin"></label>
-            <input class="form-control form-control-lg mb-3 fs-3" asp-for="Pin" inputmode="numeric" autocomplete="off" autofocus />
-            <span class="text-danger d-block mb-3" asp-validation-for="Pin"></span>
+            <label class="form-label fw-bold fs-4" asp-for="CardBarcode"></label>
+            <input class="form-control form-control-lg mb-3 fs-3" asp-for="CardBarcode" type="password" placeholder="Scan your card" autocomplete="off" autofocus />
+            <span class="text-danger d-block mb-3" asp-validation-for="CardBarcode"></span>
             <button class="btn btn-warning w-100 rounded-3 fw-bold fs-3 py-3 border border-white border-2" type="submit">Unlock</button>
         </form>
         <p class="mt-4 text-center"><a class="btn btn-danger rounded-3 fw-bold fs-4" href="/">Back to the kiosk</a></p>

@@ -8,7 +8,7 @@ This document is the design behind the scaffold in this repository. The [README]
 
 - A member can borrow and return a book at the kiosk with no staff present.
 - The catalog, loans, and audit trail live in a SQLite file on the Pi, so the kiosk works when the building network is down.
-- Staff can manage members, books, and open loans on the kiosk, behind a PIN. The Pi does not serve that area on the LAN.
+- Librarians can manage members, books, and open loans on the kiosk by scanning their own membership card. A librarian is a member with `IsLibrarian` set. The Pi does not serve that area on the LAN.
 - Every scan produces an obvious result: what happened, to which book, and what the member can do next.
 - The same codebase runs on a developer laptop and on the Pi. Hardware that is not present degrades to the keyboard-wedge path instead of taking the kiosk down.
 
@@ -28,7 +28,7 @@ This document is the design behind the scaffold in this repository. The [README]
 | Member | Borrow several books in one visit | Stay signed in and scan each tag. Each scan is its own borrow or return. |
 | Member | Undo a scan they did not mean | Tap **Undo** once. That reverses only the last checkout or return. |
 | Member | Walk away | After 30 seconds with no touch or scan, the session ends and the idle screen returns. |
-| Librarian | Add a member or a tagged copy | Open **Staff**, enter the PIN, and use the forms. |
+| Librarian | Add a member or a tagged copy | Open **Librarian**, scan their own card, and use the forms. |
 | Librarian | See what is overdue, or close a loan when a tag will not read | The loans page lists open loans and can mark one returned. |
 | Operator | Keep a copy of the database and remind people about overdue books | Nightly hosted services snapshot SQLite and count overdue loans. |
 
@@ -125,7 +125,7 @@ flowchart LR
     kiosk --> loans["LoanService"]
     loans --> repos["Dapper repositories"]
     repos --> db[("SQLite")]
-    staff["Admin controllers"] --> repos
+    librarian["Admin controllers"] --> repos
 ```
 
 ## Component responsibilities
@@ -135,14 +135,14 @@ flowchart LR
 | `KioskController` | Idle screen, card sign-in, scan posting, one-step undo, 30 second session, confirmation copy |
 | `Views/Kiosk` and `wwwroot/css/kiosk.css` | Touch layout: large type, 64px targets, a scan field that stays on screen |
 | `wwwroot/js/scan.js` | Captures keyboard-wedge bursts that end in Enter, posts them, listens for SignalR `tagRead`, resets the idle timer, plays a short tone |
-| `BooksController`, `MembersController`, `LoansController` | Staff-only JSON lookups. They require the admin cookie. The old unauthenticated loan toggle is gone; the kiosk posts scans to `/Kiosk/Scan` |
-| `Areas/Admin` | PIN login, catalog and member forms, open-loan list, staff return |
-| `LoanService` | Borrow/return toggle, copy choice when an ISBN matches several books, undo, staff force-return |
+| `BooksController`, `MembersController`, `LoansController` | Librarian-only JSON lookups. They require the admin cookie. The old unauthenticated loan toggle is gone; the kiosk posts scans to `/Kiosk/Scan` |
+| `Areas/Admin` | Librarian card sign-in, catalog and member forms (including the librarian flag), open-loan list, librarian return |
+| `LoanService` | Borrow/return toggle, copy choice when an ISBN matches several books, undo, librarian force-return |
 | `Data/*Repository` | Explicit SQL with Dapper. Checkout, return, and undo run in one SQLite transaction with the matching audit event |
 | `MigrationRunner` | Applies embedded `Data/Migrations/*.sql` in name order and records them in `SchemaVersions` |
 | `RfidHub` | SignalR hub. GPIO reads are pushed as `tagRead` so the page can submit them like a wedge scan |
 | `RfidReaderService` | Keyboard mode returns immediately. `Mfrc522` / `Pn532` are not implemented and do not open SPI or I²C |
-| `OpenLibraryClient` | Not implemented. ISBN import returns nothing, so staff type the title by hand |
+| `OpenLibraryClient` | Not implemented. ISBN import returns nothing, so librarians type the title by hand |
 | `ReminderService` | Wakes at the configured local hour and counts overdue loans. Email is not implemented, so it sends nothing |
 | `BackupService` | Wakes at the configured local hour and writes a consistent SQLite snapshot. Copying that file to git is not implemented |
 | `DevelopmentSeeder` | Inserts the sample members and books when the member table is empty and the environment is Development |
@@ -164,10 +164,10 @@ erDiagram
         INTEGER Id PK
         TEXT Name
         TEXT CardBarcode UK
-        TEXT PinHash
         TEXT Email
         TEXT Phone
         INTEGER IsActive
+        INTEGER IsLibrarian
         TEXT CreatedAt
     }
     BOOKS {
@@ -223,13 +223,13 @@ Loan writes catch SQLite constraint errors (error code 19) and turn them into a 
 
 Due dates are `LoanDays` times 24 hours after checkout, default 14. Overdue is decided in the application by comparing instants, not by sorting the text, so offsets cannot fool the comparison. The screen prints the due date in the Pi's local timezone.
 
-Undo of a checkout deletes that open loan row and writes an `UndoCheckout` event, so the book does not keep a fake loan. Undo of a return clears `ReturnedAt` only when the book has no newer open loan. Staff force-return keeps the loan row and sets `ReturnedAt`, which is a real return.
+Undo of a checkout deletes that open loan row and writes an `UndoCheckout` event, so the book does not keep a fake loan. Undo of a return clears `ReturnedAt` only when the book has no newer open loan. Librarian force-return keeps the loan row and sets `ReturnedAt`, which is a real return.
 
-`Members.PinHash` is an unused column. The app does not map it and always stores NULL. The staff PIN lives in `Library:Admin:PinHash`, not on a member row.
+`Members.IsLibrarian` (0 or 1, default 0) marks a member as a librarian. Migration `002_Librarians.sql` adds it and drops the old, never-used `Members.PinHash` column. There is no shared staff PIN.
 
 ## Kiosk UX flow
 
-1. The idle screen says **Scan your card** and shows a scan field. A labeled **Staff** link is visible.
+1. The idle screen says **Scan your card** and shows a scan field. A labeled **Librarian** link is visible.
 2. A card scan (`M-` plus at least one more character) loads the member's name and open loans. An unknown or inactive card stays on the idle screen with a reason.
 3. A book scan toggles that copy. On loan to this member means return. Available means borrow, due `LoanDays` from now. On loan to someone else is an error, not a transfer.
 4. The confirmation names the book, shows the cover when the URL is https on an allowed host, and offers **Undo**.
@@ -305,14 +305,15 @@ Card versus book is a prefix check, not a hidden mode. `M-` followed by more cha
 
 `/Admin` is cookie-authenticated.
 
-- Login asks for the staff PIN on a large field. A PIN must be at least 6 digits. Development still accepts the sample `1234`; Production does not. After 5 failures the client address is locked, and each further failure doubles the wait, from 30 seconds up to 15 minutes. Failures are logged without the PIN.
+- Sign-in asks the librarian to scan their membership card. It succeeds only for an active member with `IsLibrarian` set. The field is masked, and failures are logged without the card number. After 5 failures the client address is locked, and each further failure doubles the wait, from 30 seconds up to 15 minutes.
+- The admin cookie carries the member id. Every request rechecks that the member is still active and still a librarian, so removing the flag or deactivating the member ends their session.
 - The overview counts members, books, open loans, and overdue loans, and lists recent audit events.
-- Staff can add a book (title, author, ISBN, copy number, RFID, cover URL) and add a member. Member barcodes must start with `M-`.
-- Staff can deactivate or reactivate a member. Deactivate is the way to retire a card; rows are not deleted, so loan history stays intact.
+- Librarians can add a book (title, author, ISBN, copy number, RFID, cover URL) and add a member, optionally as a librarian. Member barcodes must start with `M-`.
+- Librarians can deactivate or reactivate a member, and make a member a librarian or remove the flag. Deactivate is the way to retire a card; rows are not deleted, so loan history stays intact. The last active librarian cannot be deactivated or lose the flag.
 - The loans page lists every open loan and can mark one returned when a tag will not scan.
 - ISBN lookup on the add-book form calls `OpenLibraryClient`. Today that client is a stub and the page says to type the title by hand.
 
-The development PIN is `1234`, set only in `appsettings.Development.json`. Every other PIN, including the one passed to `--hash-pin`, must be at least 6 digits. Production startup refuses `Library:Admin:Pin` and requires `Library:Admin:PinHash`. A hash of a shorter PIN cannot sign in when the environment is Production.
+In Development the seeder makes Grace Hopper (`M-1002`) a librarian. On a new install, add the first librarian from the command line (see Configuration).
 
 ## Background jobs
 
@@ -328,7 +329,7 @@ The backup uses the SQLite online backup API so a writer in the middle of a chec
 
 ## Configuration
 
-`appsettings.json` holds the defaults. `appsettings.Development.json` adds the dev PIN only.
+`appsettings.json` holds the defaults. `appsettings.Development.json` only changes logging.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -341,19 +342,17 @@ The backup uses the SQLite online backup API so a writer in the middle of a chec
 | `Library:Backup:TargetDirectory` | `data/backups` | Snapshot folder |
 | `Library:Backup:HourLocal` | `2` | Local hour for the snapshot |
 | `Library:Reminder:HourLocal` | `2` | Local hour for the overdue pass |
-| `Library:Admin:Pin` | empty | Plaintext PIN. Development only |
-| `Library:Admin:PinHash` | empty | `pbkdf2-sha256$iterations$salt$hash` |
 | `Library:Admin:LanOnly` | `true` | Reject public client addresses on `/Admin` |
 
-Hash a PIN with:
+Add or promote a librarian from the command line. It applies migrations, flags the member (and reactivates them), or creates the member when the card is new and a name is given, then exits:
 
 ```bash
-dotnet run --project DIYLibrary.Web -- --hash-pin "your-pin"
+dotnet run --project DIYLibrary.Web -- --add-librarian M-0001 "Full Name"
 ```
 
-The PIN must be at least 6 digits. `--hash-pin` refuses anything shorter. On a published Pi build, run `/opt/diylibrary/DIYLibrary.Web --hash-pin` instead. Put the line in `Library:Admin:PinHash` and leave `Pin` empty. Do not commit `appsettings.Production.json`.
+On the Pi, run it as the service user from the install folder: `cd /opt/diylibrary && sudo -u diylibrary ASPNETCORE_ENVIRONMENT=Production ./DIYLibrary.Web --add-librarian M-0001 "Full Name"`. Old `Library:Admin:Pin` and `PinHash` settings are ignored and can be deleted. Do not commit `appsettings.Production.json`.
 
-Startup validates the options and will not serve traffic with an unknown RFID mode, a non-positive loan length, or a production config that still has a plaintext PIN.
+Startup validates the options and will not serve traffic with an unknown RFID mode or a non-positive loan length.
 
 ## Deployment on the Pi
 
@@ -364,28 +363,27 @@ dotnet publish DIYLibrary.Web -c Release -r linux-arm64 --self-contained true -o
 ```
 
 2. Copy `publish/` and `deploy/` to the Pi.
-3. Create `appsettings.Production.json` next to the binary from `deploy/appsettings.Production.example.json`, with a real `PinHash`.
+3. Create `appsettings.Production.json` next to the binary from `deploy/appsettings.Production.example.json`.
 4. `sudo ./deploy/setup.sh /path/to/publish`
 
-`setup.sh` creates a system user `diylibrary`, installs `rsync` when `apt-get` is available, and copies the publish to `/opt/diylibrary` with `rsync --exclude data --exclude appsettings.Production.json`. If `rsync` is missing, the script stops instead of copying over the database or the production settings. It installs `deploy/diylibrary.service` and enables it. It also drops `deploy/diylibrary-kiosk.desktop` into the desktop user's autostart. That entry runs `deploy/kiosk-browser.sh`, which waits for `http://localhost:5000/health` and launches `chromium` or `chromium-browser` in kiosk mode. The browser is started with `--incognito` so a password-save bubble cannot cover the staff PIN page.
+`setup.sh` creates a system user `diylibrary`, installs `rsync` when `apt-get` is available, and copies the publish to `/opt/diylibrary` with `rsync --exclude data --exclude appsettings.Production.json`. If `rsync` is missing, the script stops instead of copying over the database or the production settings. It installs `deploy/diylibrary.service` and enables it. It also drops `deploy/diylibrary-kiosk.desktop` into the desktop user's autostart. That entry runs `deploy/kiosk-browser.sh`, which waits for `http://localhost:5000/health` and launches `chromium` or `chromium-browser` in kiosk mode. The browser is started with `--incognito` so a password-save bubble cannot cover the librarian sign-in page.
 
-The service listens on `http://127.0.0.1:5000` only. Chromium on the same Pi still opens the kiosk and the staff PIN page. Other machines on the LAN cannot reach admin, so the PIN is not sent in the clear across the network. TLS is not configured, and the app does not redirect to HTTPS or send HSTS. `LanOnlyAdminMiddleware` remains as a second check if the bind address is ever widened: public addresses are rejected, and in Production a missing client address is rejected too.
+The service listens on `http://127.0.0.1:5000` only. Chromium on the same Pi still opens the kiosk and the librarian sign-in page. Other machines on the LAN cannot reach admin, so librarian card numbers are not sent in the clear across the network. TLS is not configured, and the app does not redirect to HTTPS or send HSTS. `LanOnlyAdminMiddleware` remains as a second check if the bind address is ever widened: public addresses are rejected, and in Production a missing client address is rejected too.
 
 `/health` returns `ok` for the browser wait loop and for a future watchdog.
 
 ## Security and privacy
 
-- The admin PIN is hashed with PBKDF2-SHA256, 100,000 iterations, a random 16-byte salt, and a fixed-time compare. The stored form is `pbkdf2-sha256$iterations$salt$hash`.
-- Production will not boot if `Library:Admin:Pin` is set. That keeps a sample PIN out of a published settings file.
+- A librarian card is a bearer credential: anyone holding a copy of the barcode can open the librarian area at the kiosk. That trades the shared PIN's secrecy for per-person accountability (each sign-in is logged against the member) and easy revocation (clear the flag). Keep librarian cards out of photos and replace a lost one by deactivating it.
 - The admin cookie is HTTP-only, named `DIYLibrary.Admin`, and slides for 8 hours. The kiosk session cookie is separate (`DIYLibrary.Kiosk`) and expires after the idle timeout.
-- Login throttling is in memory, per client address. The fifth failure locks for 30 seconds, and each later failure doubles that wait up to 15 minutes. A successful PIN clears the count. A process restart clears it, which is acceptable on a single Pi.
-- `LanOnlyAdminMiddleware` allows loopback, RFC1918, link-local, and IPv6 unique-local addresses. Other addresses get 403 before the PIN page. In Production a missing client address is also denied. Development and the in-process test host still allow a missing address, because `TestServer` does not set one.
-- Book, member, and open-loan JSON lookups require the admin cookie. An anonymous request is sent to the staff login. `POST /Loans/Toggle` no longer exists.
+- Login throttling is in memory, per client address. The fifth failure locks for 30 seconds, and each later failure doubles that wait up to 15 minutes. A successful sign-in clears the count. A process restart clears it, which is acceptable on a single Pi.
+- `LanOnlyAdminMiddleware` allows loopback, RFC1918, link-local, and IPv6 unique-local addresses. Other addresses get 403 before the sign-in page. In Production a missing client address is also denied. Development and the in-process test host still allow a missing address, because `TestServer` does not set one.
+- Book, member, and open-loan JSON lookups require the admin cookie. An anonymous request is sent to the librarian sign-in. `POST /Loans/Toggle` no longer exists.
 - Responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, and `Referrer-Policy: no-referrer`.
 - Kiosk logout, including the idle timeout, is a POST with the antiforgery token.
-- Audit events store an action and a short detail string. They are for the staff overview, not a surveillance log. The optional camera is out of scope.
+- Audit events store an action and a short detail string. They are for the librarian overview, not a surveillance log. The optional camera is out of scope.
 - Saved cover URLs must be https and the host must be on `Library:Covers:AllowedHosts` (default `covers.openlibrary.org`). Downloads resolve the host and refuse private, loopback, and link-local addresses, and they do not follow redirects. A non-URL cover value is read only from the cover cache directory.
-- SMTP passwords and PINs are not written to logs.
+- SMTP passwords and librarian card numbers are not written to logs.
 - The database file should be readable by the `diylibrary` user and not served as a static file. It lives under `data/`, which is gitignored.
 
 The kiosk itself is a shared screen. The previous member's loans disappear on logout, and the idle page does not list other people's names.
@@ -395,13 +393,13 @@ The kiosk itself is a shared screen. The previous member's loans disappear on lo
 The interaction follows Don Norman's *The Design of Everyday Things*: people make slips, so the system should show its state, offer a way back, and avoid secret modes.
 
 - **Feedback.** Every scan ends in a banner. Success and failure use text, a border, and a different tone (high for success, low for an error). Color is not the only signal: overdue loans say "Overdue".
-- **Signifiers.** The scan field is labeled "Scan your membership card" or "Set a book on the reader". Buttons say **Go**, **Undo**, **Log out**, and **Staff**. Targets are at least 64px, which is a finger on a 7" panel.
+- **Signifiers.** The scan field is labeled "Scan your membership card" or "Set a book on the reader". Buttons say **Go**, **Undo**, **Log out**, and **Librarian**. Targets are at least 64px, which is a finger on a 7" panel.
 - **Mapping.** The physical order is the screen order: card first, then the book on the reader. The heading changes from "Scan your card" to "Hello, {name}" so the signed-in state is not a hidden mode.
-- **Constraints.** The `M-` prefix, the one-open-loan index, and the "checked out to another member" message stop states the catalog cannot represent. The PIN and the LAN check constrain staff tools.
+- **Constraints.** The `M-` prefix, the one-open-loan index, and the "checked out to another member" message stop states the catalog cannot represent. The librarian flag and the LAN check constrain librarian tools. The last librarian cannot be removed.
 - **Undo.** One **Undo** reverses the last checkout or the last return. A second undo is not offered, which keeps the conceptual model to a single slip.
-- **Error recovery.** Unknown cards, inactive cards, unknown tags, and books on loan to someone else each have their own sentence and a next step ("ask a librarian"). Staff can still close a loan from the admin list when the tag fails.
-- **No hidden modes.** There is no scan mode to toggle. The same field takes cards and tags. Staff tools are a visible link, not a gesture. The page works, more slowly, with JavaScript disabled: autofocus plus Enter still posts the form. The idle timer needs JavaScript; the server session expires on its own if that script never runs.
-- **Forcing functions.** A book scan does nothing useful until a card scan has started a session. Production will not start with a plaintext admin PIN.
+- **Error recovery.** Unknown cards, inactive cards, unknown tags, and books on loan to someone else each have their own sentence and a next step ("ask a librarian"). Librarians can still close a loan from the admin list when the tag fails.
+- **No hidden modes.** There is no scan mode to toggle. The same field takes cards and tags. Librarian tools are a visible link, not a gesture. The page works, more slowly, with JavaScript disabled: autofocus plus Enter still posts the form. The idle timer needs JavaScript; the server session expires on its own if that script never runs.
+- **Forcing functions.** A book scan does nothing useful until a card scan has started a session. Only a card flagged as a librarian opens the admin area.
 
 Unexpected exceptions in Production render a short kiosk error page with a request id and a way back to the idle screen. Development uses the developer exception page.
 
@@ -409,11 +407,11 @@ Unexpected exceptions in Production render a short kiosk error page with a reque
 
 Tests are xUnit in `DIYLibrary.Tests`. They use real SQLite files in a temp directory, the embedded migration, and Dapper. They do not mock the database, because the partial unique index is the rule we care about.
 
-- `LoanServiceTests` cover borrow and return, the 14 day due instant, ISBN lookup, two copies of one ISBN, a second member blocked from an open loan, inactive members, unknown tags, undo of checkout and return, a partial undo that is not reported as full success, staff force-return, and a raw second insert that must hit SQLite constraint 19.
+- `LoanServiceTests` cover borrow and return, the 14 day due instant, ISBN lookup, two copies of one ISBN, a second member blocked from an open loan, inactive members, unknown tags, undo of checkout and return, a partial undo that is not reported as full success, librarian force-return, and a raw second insert that must hit SQLite constraint 19.
 - `LanAccessTests` cover private versus public addresses, a middleware rejection of a public client, and a missing client address denied in Production.
-- `KioskFlowTests` boots the app with `WebApplicationFactory`, seeds the development catalog, and drives the antiforgery form: card scan, borrow, return, unknown card, logout, the shelf list, and staff PIN login.
+- `KioskFlowTests` boots the app with `WebApplicationFactory`, seeds the development catalog, and drives the antiforgery form: card scan, borrow, return, unknown card, logout, the shelf list, librarian card sign-in, the last-librarian guard, and session revocation when the flag is removed.
 - `CatalogAuthTests` check that anonymous catalog lookups are redirected to login and that `/Loans/Toggle` is gone.
-- `AdminPinTests` check the 6-digit rule, the Development `1234` exception, and the growing lockout.
+- `LibrarianAccessTests` check that only active flagged members are librarians, setting and clearing the flag, the `--add-librarian` command, and the growing lockout.
 - `CoverImageServiceTests` check caching, refused hosts and private addresses, and cover reads that stay inside the cache directory.
 
 `dotnet test DIYLibrary.slnx` is the check that CI runs on every push and pull request (`.github/workflows/ci.yml`, .NET 10 SDK).
@@ -428,13 +426,13 @@ The README phases stay the product sequence. This scaffold lands the core of pha
 | --- | --- | --- |
 | 1 | Card scan, RFID scan, borrow and return, Dapper and SQLite | Done for keyboard-wedge tags and ISBNs, including the partial unique index. GPIO reading is not implemented |
 | 2 | Touch kiosk UI and Chromium kiosk mode | Touch views, idle logout, and `deploy/` kiosk autostart are in place. Confirm on a real 7" panel |
-| 3 | Admin area and Open Library import | Admin PIN, catalog, members, and loans are in place. Open Library import is not implemented |
+| 3 | Admin area and Open Library import | Librarian sign-in, catalog, members, and loans are in place. Open Library import is not implemented |
 | 4 | Overdue reminders, nightly backups, receipt printer, camera | Backup snapshot and the reminder schedule exist. Email, the printer, and the camera are not implemented |
 
 ## Open questions
 
-- Should any signed-in member be able to return a book, or only the member who borrowed it? Today only the borrower can return it at the kiosk. Staff can close any open loan.
-- Is a shared staff PIN enough, or should each librarian have a login? `Members.PinHash` is unused and is not that login.
+- Should any signed-in member be able to return a book, or only the member who borrowed it? Today only the borrower can return it at the kiosk. Librarians can close any open loan.
+- Is a card scan alone enough for librarians, or should it be paired with a second factor such as a personal PIN?
 - The Pi service is HTTP on loopback so the kiosk browser can reach it and the LAN cannot. TLS is not configured. If admin must be opened from another machine, terminate TLS first and only then bind a wider address.
 - Should due dates be calendar days at local closing time instead of 14 × 24 hours from the scan?
 - Should cover images be cached on disk so the confirmation still shows a cover when the building network is down?

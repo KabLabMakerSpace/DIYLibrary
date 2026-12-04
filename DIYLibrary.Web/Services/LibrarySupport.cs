@@ -1,92 +1,9 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.Data.Sqlite;
 
 namespace DIYLibrary.Web.Services;
-
-public static class PinHasher
-{
-    private const int Iterations = 100_000;
-    private const int SaltBytes = 16;
-    private const int HashBytes = 32;
-
-    public static string Hash(string pin)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(pin);
-        var salt = RandomNumberGenerator.GetBytes(SaltBytes);
-        var hash = Rfc2898DeriveBytes.Pbkdf2(pin, salt, Iterations, HashAlgorithmName.SHA256, HashBytes);
-        return $"pbkdf2-sha256${Iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
-    }
-
-    public static bool LooksValid(string? stored)
-    {
-        if (string.IsNullOrWhiteSpace(stored))
-        {
-            return false;
-        }
-
-        var parts = stored.Split('$');
-        if (parts.Length != 4 || parts[0] != "pbkdf2-sha256")
-        {
-            return false;
-        }
-
-        if (!int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var iterations) || iterations < 10_000)
-        {
-            return false;
-        }
-
-        try
-        {
-            var salt = Convert.FromBase64String(parts[2]);
-            var hash = Convert.FromBase64String(parts[3]);
-            return salt.Length >= 8 && hash.Length >= 16;
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
-    }
-
-    public static bool Verify(string pin, string? stored)
-    {
-        if (string.IsNullOrEmpty(pin) || !LooksValid(stored))
-        {
-            return false;
-        }
-
-        var parts = stored!.Split('$');
-        var iterations = int.Parse(parts[1], CultureInfo.InvariantCulture);
-        var salt = Convert.FromBase64String(parts[2]);
-        var expected = Convert.FromBase64String(parts[3]);
-        var actual = Rfc2898DeriveBytes.Pbkdf2(pin, salt, iterations, HashAlgorithmName.SHA256, expected.Length);
-        return CryptographicOperations.FixedTimeEquals(actual, expected);
-    }
-}
-
-public static class PinRules
-{
-    public const int MinimumLength = 6;
-    public const string DevelopmentPin = "1234";
-
-    public static bool IsAcceptable(string? pin, bool allowDevelopmentPin)
-    {
-        if (string.IsNullOrEmpty(pin) || pin.Any(ch => !char.IsDigit(ch)))
-        {
-            return false;
-        }
-
-        if (pin.Length >= MinimumLength)
-        {
-            return true;
-        }
-
-        return allowDevelopmentPin && pin == DevelopmentPin;
-    }
-}
 
 public static class ScanCodes
 {

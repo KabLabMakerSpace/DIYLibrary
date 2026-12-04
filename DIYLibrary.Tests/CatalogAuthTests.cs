@@ -20,7 +20,7 @@ public sealed class CatalogAuthTests : IAsyncDisposable
     [InlineData("/Books/Lookup?code=9780465050659")]
     [InlineData("/Members/Lookup?barcode=M-1001")]
     [InlineData("/Loans/Open?memberId=1")]
-    public async Task Unauthenticated_lookups_are_sent_to_the_staff_login(string path)
+    public async Task Unauthenticated_lookups_are_sent_to_the_librarian_login(string path)
     {
         var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
@@ -46,7 +46,7 @@ public sealed class CatalogAuthTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Staff_can_look_up_a_book_after_signing_in()
+    public async Task Librarian_can_look_up_a_book_after_signing_in()
     {
         var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
         {
@@ -56,7 +56,7 @@ public sealed class CatalogAuthTests : IAsyncDisposable
         var login = await client.GetStringAsync("/Admin/Account/Login");
         await PostFormAsync(client, "/Admin/Account/Login", login, new Dictionary<string, string>
         {
-            ["Pin"] = "1234"
+            ["CardBarcode"] = SampleCatalog.LibrarianBarcode
         });
 
         var lookup = await client.GetStringAsync("/Books/Lookup?code=9780465050659");

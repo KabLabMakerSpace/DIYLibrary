@@ -51,19 +51,13 @@ if [[ ! -f "${INSTALL_DIR}/appsettings.Production.json" ]]; then
   install -m 0640 "${SCRIPT_DIR}/appsettings.Production.example.json" "${INSTALL_DIR}/appsettings.Production.json"
   chown diylibrary:diylibrary "${INSTALL_DIR}/appsettings.Production.json"
   echo "Wrote ${INSTALL_DIR}/appsettings.Production.json"
-  echo "Replace Library:Admin:PinHash before the service will stay up:"
-  echo "  ${INSTALL_DIR}/DIYLibrary.Web --hash-pin 'a-long-pin'"
 fi
 
 systemctl daemon-reload
-if grep -q 'pbkdf2-sha256' "${INSTALL_DIR}/appsettings.Production.json"; then
-  systemctl enable --now diylibrary.service
-  echo "DIYLibrary is running. Kiosk URL: http://localhost:5000"
-else
-  systemctl enable diylibrary.service
-  echo "The service is enabled and will start on boot after PinHash is set."
-  echo "Start it once the hash is in place: systemctl start diylibrary"
-fi
+systemctl enable --now diylibrary.service
+echo "DIYLibrary is running. Kiosk URL: http://localhost:5000"
+echo "If no one is a librarian yet, add the first one by membership card:"
+echo "  cd ${INSTALL_DIR} && sudo -u diylibrary ASPNETCORE_ENVIRONMENT=Production ./DIYLibrary.Web --add-librarian M-0001 'Full Name'"
 
 if [[ -n "${DESKTOP_USER}" && -d "/home/${DESKTOP_USER}" ]]; then
   AUTOSTART="/home/${DESKTOP_USER}/.config/autostart"

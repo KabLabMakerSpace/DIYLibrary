@@ -190,42 +190,30 @@ public sealed class OpenLibraryClient : IOpenLibraryClient
     }
 }
 
-public interface IAdminCredentialVerifier
+public interface ILibrarianAuthenticator
 {
-    bool Verify(string pin);
+    Task<Member?> FindLibrarianAsync(string cardBarcode, CancellationToken cancellationToken = default);
 }
 
-public sealed class AdminCredentialVerifier : IAdminCredentialVerifier
+/// <summary>
+/// A librarian is an active member whose IsLibrarian flag is set. They sign in by scanning their own card.
+/// </summary>
+public sealed class LibrarianAuthenticator : ILibrarianAuthenticator
 {
-    private readonly AdminOptions _admin;
-    private readonly bool _production;
+    private readonly IMemberRepository _members;
 
-    public AdminCredentialVerifier(IOptions<LibraryOptions> options, IHostEnvironment environment)
+    public LibrarianAuthenticator(IMemberRepository members) => _members = members;
+
+    public async Task<Member?> FindLibrarianAsync(string cardBarcode, CancellationToken cancellationToken = default)
     {
-        _admin = options.Value.Admin;
-        _production = environment.IsProduction();
-    }
-
-    public bool Verify(string pin)
-    {
-        if (!PinRules.IsAcceptable(pin, allowDevelopmentPin: !_production))
+        var code = ScanCodes.Normalize(cardBarcode);
+        if (!ScanCodes.IsMemberCard(code))
         {
-            return false;
+            return null;
         }
 
-        if (PinHasher.LooksValid(_admin.PinHash))
-        {
-            return PinHasher.Verify(pin, _admin.PinHash);
-        }
-
-        if (_production || string.IsNullOrEmpty(_admin.Pin))
-        {
-            return false;
-        }
-
-        var left = System.Text.Encoding.UTF8.GetBytes(_admin.Pin);
-        var right = System.Text.Encoding.UTF8.GetBytes(pin);
-        return left.Length == right.Length && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(left, right);
+        var member = await _members.GetByBarcodeAsync(code, cancellationToken);
+        return member is { IsActive: true, IsLibrarian: true } ? member : null;
     }
 }
 

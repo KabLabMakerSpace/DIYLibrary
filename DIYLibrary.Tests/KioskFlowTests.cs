@@ -185,7 +185,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Staff_pin_unlocks_the_admin_area()
+    public async Task Librarian_card_unlocks_the_admin_area()
     {
         var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
         {
@@ -196,26 +196,60 @@ public sealed class KioskFlowTests : IAsyncDisposable
         var loginResponse = await client.GetAsync("/Admin");
         var login = await loginResponse.Content.ReadAsStringAsync();
         Assert.True(loginResponse.IsSuccessStatusCode, login);
-        Assert.Contains("Staff PIN", login, StringComparison.Ordinal);
+        Assert.Contains("Librarian sign-in", login, StringComparison.Ordinal);
+        Assert.DoesNotContain("PIN", login, StringComparison.Ordinal);
 
-        var denied = await PostFormAsync(client, "/Admin/Account/Login", login, new Dictionary<string, string>
+        var member = await PostFormAsync(client, "/Admin/Account/Login", login, new Dictionary<string, string>
         {
-            ["Pin"] = "000000"
+            ["CardBarcode"] = SampleCatalog.AdaBarcode
         });
-        Assert.Contains("That PIN is not right.", denied, StringComparison.Ordinal);
+        Assert.Contains("not a librarian card", member, StringComparison.Ordinal);
 
-        var shortPin = await PostFormAsync(client, "/Admin/Account/Login", denied, new Dictionary<string, string>
+        var unknown = await PostFormAsync(client, "/Admin/Account/Login", member, new Dictionary<string, string>
         {
-            ["Pin"] = "12345"
+            ["CardBarcode"] = "M-9999"
         });
-        Assert.Contains("at least 6 digits", shortPin, StringComparison.Ordinal);
+        Assert.Contains("not a librarian card", unknown, StringComparison.Ordinal);
 
-        var dashboard = await PostFormAsync(client, "/Admin/Account/Login", shortPin, new Dictionary<string, string>
+        var dashboard = await PostFormAsync(client, "/Admin/Account/Login", unknown, new Dictionary<string, string>
         {
-            ["Pin"] = "1234"
+            ["CardBarcode"] = SampleCatalog.LibrarianBarcode
         });
-        Assert.Contains("DIYLibrary", dashboard, StringComparison.Ordinal);
         Assert.Contains("Overview", dashboard, StringComparison.Ordinal);
+        Assert.Contains(SampleCatalog.GraceName, dashboard, StringComparison.Ordinal);
+
+        var members = await client.GetStringAsync("/Admin/Members");
+        Assert.Contains("Make librarian", members, StringComparison.Ordinal);
+        Assert.Contains("Remove librarian", members, StringComparison.Ordinal);
+
+        // Grace is the only librarian, so she cannot remove her own flag.
+        var refused = await PostFormAsync(client, "/Admin/Members/SetLibrarian", members, new Dictionary<string, string>
+        {
+            ["id"] = "2",
+            ["librarian"] = "false"
+        });
+        Assert.Contains("only active librarian", refused, StringComparison.Ordinal);
+
+        // Make Ada a librarian, then Grace removes her own flag and her session ends.
+        var promoted = await PostFormAsync(client, "/Admin/Members/SetLibrarian", refused, new Dictionary<string, string>
+        {
+            ["id"] = "1",
+            ["librarian"] = "true"
+        });
+        Assert.Contains("is now a librarian", promoted, StringComparison.Ordinal);
+
+        var signedOut = await PostFormAsync(client, "/Admin/Members/SetLibrarian", promoted, new Dictionary<string, string>
+        {
+            ["id"] = "2",
+            ["librarian"] = "false"
+        });
+        Assert.Contains("Librarian sign-in", signedOut, StringComparison.Ordinal);
+
+        var ada = await PostFormAsync(client, "/Admin/Account/Login", signedOut, new Dictionary<string, string>
+        {
+            ["CardBarcode"] = SampleCatalog.AdaBarcode
+        });
+        Assert.Contains("Overview", ada, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
     }
 
