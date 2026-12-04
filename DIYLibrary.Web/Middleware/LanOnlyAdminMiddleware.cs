@@ -16,7 +16,13 @@ public sealed class LanOnlyAdminMiddleware
 
     public async Task InvokeAsync(HttpContext context, IOptions<LibraryOptions> options, IHostEnvironment environment)
     {
-        if (!options.Value.Admin.LanOnly || !context.Request.Path.StartsWithSegments("/Admin"))
+        var path = context.Request.Path;
+        var isAdminRoute = path.StartsWithSegments("/Account")
+            || path.StartsWithSegments("/Dashboard")
+            || path.StartsWithSegments("/Books")
+            || path.StartsWithSegments("/Members")
+            || path.StartsWithSegments("/Loans");
+        if (!options.Value.Admin.LanOnly || !isAdminRoute)
         {
             await _next(context);
             return;

@@ -8,9 +8,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Options;
 
-namespace DIYLibrary.Web.Areas.Admin.Controllers;
+namespace DIYLibrary.Web.Controllers;
 
-[Area("Admin")]
 [Authorize]
 public sealed class DashboardController : Controller
 {
@@ -50,7 +49,6 @@ public sealed class DashboardController : Controller
     }
 }
 
-[Area("Admin")]
 public sealed class AccountController : Controller
 {
     private readonly ILibrarianAuthenticator _librarians;
@@ -139,7 +137,6 @@ public sealed class AccountController : Controller
     }
 }
 
-[Area("Admin")]
 [Authorize]
 public sealed class BooksController : Controller
 {
@@ -238,7 +235,6 @@ public sealed class BooksController : Controller
     }
 }
 
-[Area("Admin")]
 [Authorize]
 public sealed class MembersController : Controller
 {
@@ -369,7 +365,6 @@ public sealed class MembersController : Controller
         && await _members.CountActiveLibrariansAsync(cancellationToken) <= 1;
 }
 
-[Area("Admin")]
 [Authorize]
 public sealed class LoansController : Controller
 {

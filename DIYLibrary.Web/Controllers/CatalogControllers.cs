@@ -6,18 +6,19 @@ using Microsoft.AspNetCore.Mvc;
 namespace DIYLibrary.Web.Controllers;
 
 [Authorize]
-public sealed class BooksController : Controller
+[Route("api/books")]
+public sealed class CatalogBooksController : Controller
 {
     private readonly IBookRepository _books;
     private readonly IOpenLibraryClient _openLibrary;
 
-    public BooksController(IBookRepository books, IOpenLibraryClient openLibrary)
+    public CatalogBooksController(IBookRepository books, IOpenLibraryClient openLibrary)
     {
         _books = books;
         _openLibrary = openLibrary;
     }
 
-    [HttpGet]
+    [HttpGet("lookup")]
     public async Task<IActionResult> Lookup(string? code, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(code))
@@ -44,7 +45,7 @@ public sealed class BooksController : Controller
         }));
     }
 
-    [HttpPost]
+    [HttpPost("import")]
     public async Task<IActionResult> Import(string? isbn, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(isbn))
@@ -66,13 +67,14 @@ public sealed class BooksController : Controller
 }
 
 [Authorize]
-public sealed class MembersController : Controller
+[Route("api/members")]
+public sealed class CatalogMembersController : Controller
 {
     private readonly IMemberRepository _members;
 
-    public MembersController(IMemberRepository members) => _members = members;
+    public CatalogMembersController(IMemberRepository members) => _members = members;
 
-    [HttpGet]
+    [HttpGet("lookup")]
     public async Task<IActionResult> Lookup(string? barcode, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(barcode))
@@ -91,13 +93,14 @@ public sealed class MembersController : Controller
 }
 
 [Authorize]
-public sealed class LoansController : Controller
+[Route("api/loans")]
+public sealed class CatalogLoansController : Controller
 {
     private readonly ILoanRepository _loans;
 
-    public LoansController(ILoanRepository loans) => _loans = loans;
+    public CatalogLoansController(ILoanRepository loans) => _loans = loans;
 
-    [HttpGet]
+    [HttpGet("open")]
     public async Task<IActionResult> Open(long memberId, CancellationToken cancellationToken)
     {
         var loans = await _loans.ListOpenByMemberAsync(memberId, cancellationToken);

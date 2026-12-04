@@ -39,9 +39,9 @@ builder.Services.AddSession(options =>
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
-        options.LoginPath = "/Admin/Account/Login";
-        options.LogoutPath = "/Admin/Account/Logout";
-        options.AccessDeniedPath = "/Admin/Account/Login";
+        options.LoginPath = "/Account/Login";
+        options.LogoutPath = "/Account/Logout";
+        options.AccessDeniedPath = "/Account/Login";
         options.Cookie.Name = "DIYLibrary.Admin";
         options.Cookie.HttpOnly = true;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
@@ -122,10 +122,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapStaticAssets();
-app.MapControllerRoute(
-        name: "areas",
-        pattern: "{area:exists}/{controller=Dashboard}/{action=Index}/{id?}")
-    .WithStaticAssets();
 app.MapControllerRoute(
         name: "default",
         pattern: "{controller=Kiosk}/{action=Index}/{id?}")
