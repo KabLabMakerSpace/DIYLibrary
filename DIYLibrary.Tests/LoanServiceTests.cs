@@ -154,6 +154,33 @@ public sealed class LoanServiceTests
     }
 
     [Fact]
+    public async Task Undo_many_reports_a_partial_failure_instead_of_the_last_success()
+    {
+        using var library = new TestLibrary();
+        var member = await library.AddMemberAsync("Ada Lovelace", "M-1001");
+        var first = await library.AddBookAsync("One", null, "04PART00000001");
+        var second = await library.AddBookAsync("Two", null, "04PART00000002");
+        var borrowed = await library.Loans.CheckoutBagAsync(member.Id, [first.Id, second.Id]);
+        var kept = borrowed.Borrowed.Single(item => item.Book!.Id == second.Id).Loan!.Id;
+
+        var result = await library.Loans.UndoManyAsync(
+            member.Id,
+            KioskUndoAction.Borrow,
+            [borrowed.Borrowed.Single(item => item.Book!.Id == first.Id).Loan!.Id, 999_999]);
+
+        Assert.False(result.Succeeded);
+        Assert.True(result.Partial);
+        Assert.Contains("999999", result.Message, StringComparison.Ordinal);
+        Assert.Null(await library.LoanRepository.GetOpenByBookIdAsync(first.Id));
+        Assert.NotNull(await library.LoanRepository.GetOpenByBookIdAsync(second.Id));
+
+        var none = await library.Loans.UndoManyAsync(member.Id, KioskUndoAction.Borrow, [999_998]);
+        Assert.False(none.Succeeded);
+        Assert.False(none.Partial);
+        Assert.Equal(kept, (await library.LoanRepository.GetOpenByBookIdAsync(second.Id))!.Id);
+    }
+
+    [Fact]
     public async Task Staff_can_force_return_an_open_loan()
     {
         using var library = new TestLibrary();
@@ -195,14 +222,11 @@ public sealed class LoanServiceTests
     }
 
     [Fact]
-    public void Production_refuses_a_plaintext_admin_pin()
+    public void Options_validation_no_longer_needs_an_admin_pin()
     {
-        var plaintext = new LibraryOptions { Admin = new AdminOptions { Pin = "1234" } };
-        var hashed = new LibraryOptions { Admin = new AdminOptions { PinHash = PinHasher.Hash("2468") } };
-
-        Assert.Throws<InvalidOperationException>(() => LibraryOptionsValidator.Validate(plaintext, production: true));
-        LibraryOptionsValidator.Validate(hashed, production: true);
-        Assert.True(PinHasher.Verify("2468", hashed.Admin.PinHash));
-        Assert.False(PinHasher.Verify("0000", hashed.Admin.PinHash));
+        LibraryOptionsValidator.Validate(new LibraryOptions(), production: true);
+        LibraryOptionsValidator.Validate(new LibraryOptions(), production: false);
+        Assert.Throws<InvalidOperationException>(() =>
+            LibraryOptionsValidator.Validate(new LibraryOptions { LoanDays = 0 }, production: true));
     }
 }

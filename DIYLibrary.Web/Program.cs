@@ -4,10 +4,20 @@ using DIYLibrary.Web.Middleware;
 using DIYLibrary.Web.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
-if (args.Length == 2 && string.Equals(args[0], "--hash-pin", StringComparison.Ordinal))
+// --add-librarian <card> [name] flags a member as a librarian, creating the member if the card is new.
+// It is how the first librarian is set up on a fresh install, before anyone can open the admin area.
+LibrarianCommand? librarianCommand = null;
+if (args.Length > 0 && string.Equals(args[0], LibrarianCommand.Flag, StringComparison.Ordinal))
 {
-    Console.WriteLine(PinHasher.Hash(args[1]));
-    return;
+    librarianCommand = LibrarianCommand.Parse(args);
+    if (librarianCommand is null)
+    {
+        Console.Error.WriteLine($"Usage: DIYLibrary.Web {LibrarianCommand.Flag} <card barcode starting with M-> [\"Full Name\"]");
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    args = [];
 }
 
 var builder = WebApplication.CreateBuilder(args);
@@ -36,6 +46,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Cookie.HttpOnly = true;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
+        // Signing in is tied to a member row, so removing the librarian flag or deactivating
+        // the member ends any open admin session on its next request.
+        options.Events.OnValidatePrincipal = LibrarianSession.ValidateAsync;
     });
 builder.Services.AddAuthorization();
 
@@ -47,13 +60,14 @@ builder.Services.AddSingleton<IBookRepository, BookRepository>();
 builder.Services.AddSingleton<ILoanRepository, LoanRepository>();
 builder.Services.AddSingleton<IEventRepository, EventRepository>();
 builder.Services.AddSingleton<ILoanService, LoanService>();
+builder.Services.AddSingleton<IHostAddressLookup, DnsHostAddressLookup>();
 builder.Services.AddHttpClient<ICoverImageService, CoverImageService>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(4);
     client.DefaultRequestHeaders.UserAgent.ParseAdd("DIYLibrary/1.0 (kiosk cover cache)");
-});
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<IOpenLibraryClient, OpenLibraryClient>();
-builder.Services.AddSingleton<IAdminCredentialVerifier, AdminCredentialVerifier>();
+builder.Services.AddSingleton<ILibrarianAuthenticator, LibrarianAuthenticator>();
 builder.Services.AddSingleton<AdminLoginThrottle>();
 builder.Services.AddSingleton<DevelopmentSeeder>();
 builder.Services.AddHostedService<RfidReaderService>();
@@ -66,6 +80,12 @@ var libraryOptions = app.Services.GetRequiredService<Microsoft.Extensions.Option
 LibraryOptionsValidator.Validate(libraryOptions, app.Environment.IsProduction());
 
 await app.Services.GetRequiredService<MigrationRunner>().ApplyAsync();
+if (librarianCommand is not null)
+{
+    Environment.ExitCode = await librarianCommand.RunAsync(app.Services, Console.Out, Console.Error);
+    return;
+}
+
 if (app.Environment.IsDevelopment())
 {
     await app.Services.GetRequiredService<DevelopmentSeeder>().SeedAsync();
@@ -79,6 +99,20 @@ else
 {
     app.UseExceptionHandler("/Kiosk/Error");
 }
+
+app.Use(async (context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        var headers = context.Response.Headers;
+        headers["X-Content-Type-Options"] = "nosniff";
+        headers["X-Frame-Options"] = "DENY";
+        headers["Content-Security-Policy"] = "frame-ancestors 'none'";
+        headers["Referrer-Policy"] = "no-referrer";
+        return Task.CompletedTask;
+    });
+    await next();
+});
 
 app.UseStaticFiles();
 app.UseRouting();

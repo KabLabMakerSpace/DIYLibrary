@@ -2,7 +2,7 @@
 <div class="kiosk-main text-center">
     <div class="d-flex justify-content-between align-items-start mb-2">
         <div class="fw-bolder text-uppercase">DIYLibrary</div>
-        <a class="btn btn-danger rounded-3 fw-bold fs-4 px-4" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">Staff</a>
+        <a class="btn btn-danger rounded-3 fw-bold fs-4 px-4" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">Librarian</a>
     </div>
 
     <a asp-action="Checkout" class="text-decoration-none text-dark d-inline-block">
@@ -14,20 +14,25 @@
     </a>
 
     <h2 class="fs-3 fw-bold mt-4 mb-3">On the shelf</h2>
-    @if (Model.Books.Count == 0)
+    @if (Model.CatalogCount == 0)
     {
         <p class="fs-4">No books in the catalog yet.</p>
     }
+    else if (Model.Books.Count == 0)
+    {
+        <p class="fs-4">Nothing is on the shelf right now.</p>
+    }
     else
     {
+        <p class="fs-5">These copies are available. Tap Start, then scan the book. A cover does not check that book out.</p>
         <div class="cover-grid text-start">
             @foreach (var book in Model.Books)
             {
-                <a asp-action="Checkout" class="text-decoration-none text-dark">
+                <div>
                     <img src="@Url.Action("Cover", "Kiosk", new { id = book.Id })" alt="@book.Title" />
                     <p class="fw-bold mb-0 mt-2">@book.Title</p>
                     <p class="mb-0">@(book.Author ?? "")</p>
-                </a>
+                </div>
             }
         </div>
     }

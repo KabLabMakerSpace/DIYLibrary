@@ -8,9 +8,7 @@
     var lastPulse = 0;
     var resetIdle = function () {
       window.clearTimeout(idleTimer);
-      idleTimer = window.setTimeout(function () {
-        window.location.assign(document.body.dataset.logoutUrl);
-      }, timeoutSeconds * 1000);
+      idleTimer = window.setTimeout(postLogout, timeoutSeconds * 1000);
 
       if (!document.body.dataset.holdSession) {
         return;
@@ -26,7 +24,7 @@
           headers: { "RequestVerificationToken": field ? field.value : "" }
         }).then(function (response) {
           if (response.status === 401) {
-            window.location.assign(document.body.dataset.logoutUrl);
+            postLogout();
           }
         }).catch(function () { });
       }
@@ -35,6 +33,15 @@
       document.addEventListener(name, resetIdle, { passive: true });
     });
     resetIdle();
+  }
+
+  function postLogout() {
+    var form = document.getElementById("kiosk-logout");
+    if (!form || form.dataset.submitted) {
+      return;
+    }
+    form.dataset.submitted = "1";
+    form.submit();
   }
 
   var form = document.querySelector("[data-scan-form]");

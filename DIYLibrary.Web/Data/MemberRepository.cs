@@ -12,11 +12,13 @@ public interface IMemberRepository
     Task<int> CountAsync(CancellationToken cancellationToken = default);
     Task<Member> InsertAsync(Member member, CancellationToken cancellationToken = default);
     Task SetActiveAsync(long id, bool isActive, CancellationToken cancellationToken = default);
+    Task SetLibrarianAsync(long id, bool isLibrarian, CancellationToken cancellationToken = default);
+    Task<int> CountActiveLibrariansAsync(CancellationToken cancellationToken = default);
 }
 
 public sealed class MemberRepository : IMemberRepository
 {
-    private const string Columns = "Id, Name, CardBarcode, PinHash, Email, Phone, IsActive, CreatedAt";
+    private const string Columns = "Id, Name, CardBarcode, Email, Phone, IsActive, IsLibrarian, CreatedAt";
     private readonly IDbConnectionFactory _db;
 
     public MemberRepository(IDbConnectionFactory db) => _db = db;
@@ -65,8 +67,8 @@ public sealed class MemberRepository : IMemberRepository
         await using var connection = await _db.OpenAsync(cancellationToken);
         member.Id = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
             """
-            INSERT INTO Members (Name, CardBarcode, PinHash, Email, Phone, IsActive, CreatedAt)
-            VALUES (@Name, @CardBarcode, @PinHash, @Email, @Phone, @IsActive, @CreatedAt);
+            INSERT INTO Members (Name, CardBarcode, Email, Phone, IsActive, IsLibrarian, CreatedAt)
+            VALUES (@Name, @CardBarcode, @Email, @Phone, @IsActive, @IsLibrarian, @CreatedAt);
             SELECT last_insert_rowid();
             """,
             member,
@@ -80,6 +82,23 @@ public sealed class MemberRepository : IMemberRepository
         await connection.ExecuteAsync(new CommandDefinition(
             "UPDATE Members SET IsActive = @isActive WHERE Id = @id",
             new { id, isActive },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task SetLibrarianAsync(long id, bool isLibrarian, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE Members SET IsLibrarian = @isLibrarian WHERE Id = @id",
+            new { id, isLibrarian },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<int> CountActiveLibrariansAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM Members WHERE IsLibrarian = 1 AND IsActive = 1",
             cancellationToken: cancellationToken));
     }
 

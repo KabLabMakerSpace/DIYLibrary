@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using DIYLibrary.Web.Data;
 using DIYLibrary.Web.Models;
 using DIYLibrary.Web.Services;
@@ -7,6 +6,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Options;
 
 namespace DIYLibrary.Web.Areas.Admin.Controllers;
 
@@ -53,18 +53,21 @@ public sealed class DashboardController : Controller
 [Area("Admin")]
 public sealed class AccountController : Controller
 {
-    private readonly IAdminCredentialVerifier _credentials;
+    private readonly ILibrarianAuthenticator _librarians;
+    private readonly IEventRepository _events;
     private readonly AdminLoginThrottle _throttle;
     private readonly TimeProvider _time;
     private readonly ILogger<AccountController> _logger;
 
     public AccountController(
-        IAdminCredentialVerifier credentials,
+        ILibrarianAuthenticator librarians,
+        IEventRepository events,
         AdminLoginThrottle throttle,
         TimeProvider time,
         ILogger<AccountController> logger)
     {
-        _credentials = credentials;
+        _librarians = librarians;
+        _events = events;
         _throttle = throttle;
         _time = time;
         _logger = logger;
@@ -80,38 +83,44 @@ public sealed class AccountController : Controller
         }
 
         ViewData["ReturnUrl"] = returnUrl;
-        return View(new PinForm());
+        return View(new LibrarianLoginForm());
     }
 
     [AllowAnonymous]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Login(PinForm form, string? returnUrl)
+    public async Task<IActionResult> Login(LibrarianLoginForm form, string? returnUrl, CancellationToken cancellationToken)
     {
         ViewData["ReturnUrl"] = returnUrl;
         var key = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         var now = _time.GetUtcNow();
-        if (_throttle.IsLocked(key, now))
+        var remaining = _throttle.RemainingLock(key, now);
+        if (remaining is { } wait)
         {
-            ModelState.AddModelError(string.Empty, "Too many attempts. Wait a minute and try again.");
-            return View(form);
+            var seconds = Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds));
+            ModelState.AddModelError(string.Empty, $"Too many attempts. Wait {seconds} seconds and try again.");
+            return View(new LibrarianLoginForm());
         }
 
-        if (!ModelState.IsValid || !_credentials.Verify(form.Pin))
+        if (!ModelState.IsValid)
+        {
+            return View(new LibrarianLoginForm());
+        }
+
+        var librarian = await _librarians.FindLibrarianAsync(form.CardBarcode, cancellationToken);
+        if (librarian is null)
         {
             _throttle.RecordFailure(key, now);
-            _logger.LogInformation("Admin PIN rejected.");
-            ModelState.AddModelError(string.Empty, "That PIN is not right.");
-            return View(form);
+            _logger.LogInformation("Librarian sign-in rejected.");
+            ModelState.AddModelError(string.Empty, "That card is not a librarian card. Ask a librarian to set the Librarian flag on your membership.");
+            return View(new LibrarianLoginForm());
         }
 
         _throttle.RecordSuccess(key);
-        var identity = new ClaimsIdentity(
-            [new Claim(ClaimTypes.Name, "librarian")],
-            CookieAuthenticationDefaults.AuthenticationScheme);
         await HttpContext.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,
-            new ClaimsPrincipal(identity));
+            LibrarianSession.CreatePrincipal(librarian));
+        await _events.AddAsync(LibraryEventType.LibrarianLogin, librarian.Id, null, $"{librarian.Name} opened the librarian area.", now, cancellationToken);
 
         if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
         {
@@ -137,17 +146,20 @@ public sealed class BooksController : Controller
     private readonly IBookRepository _books;
     private readonly IEventRepository _events;
     private readonly IOpenLibraryClient _openLibrary;
+    private readonly LibraryOptions _options;
     private readonly TimeProvider _time;
 
     public BooksController(
         IBookRepository books,
         IEventRepository events,
         IOpenLibraryClient openLibrary,
+        IOptions<LibraryOptions> options,
         TimeProvider time)
     {
         _books = books;
         _events = events;
         _openLibrary = openLibrary;
+        _options = options.Value;
         _time = time;
     }
 
@@ -166,6 +178,12 @@ public sealed class BooksController : Controller
     {
         if (!ModelState.IsValid)
         {
+            return View(form);
+        }
+
+        if (!CoverUrlPolicy.IsAcceptableForSave(form.CoverUrl, _options.Covers.AllowedHosts))
+        {
+            ModelState.AddModelError(nameof(form.CoverUrl), "Use an https cover URL on an allowed host, or leave it blank.");
             return View(form);
         }
 
@@ -206,7 +224,7 @@ public sealed class BooksController : Controller
         var imported = await _openLibrary.LookupIsbnAsync(form.Isbn, cancellationToken);
         if (imported is null)
         {
-            TempData["Flash"] = "Open Library import is not implemented yet. Enter the title and author by hand.";
+            TempData["Flash"] = "Open Library import is not implemented. Enter the title and author by hand.";
             return RedirectToAction(nameof(Create));
         }
 
@@ -268,9 +286,16 @@ public sealed class MembersController : Controller
                 Email = form.Email,
                 Phone = form.Phone,
                 IsActive = true,
+                IsLibrarian = form.IsLibrarian,
                 CreatedAt = _time.GetUtcNow()
             }, cancellationToken);
-            await _events.AddAsync(LibraryEventType.MemberCreated, member.Id, null, $"Added {member.Name}.", _time.GetUtcNow(), cancellationToken);
+            await _events.AddAsync(
+                LibraryEventType.MemberCreated,
+                member.Id,
+                null,
+                member.IsLibrarian ? $"Added librarian {member.Name}." : $"Added {member.Name}.",
+                _time.GetUtcNow(),
+                cancellationToken);
             TempData["Flash"] = $"Added {member.Name}.";
             return RedirectToAction(nameof(Index));
         }
@@ -291,6 +316,12 @@ public sealed class MembersController : Controller
             return NotFound();
         }
 
+        if (!active && await WouldRemoveLastLibrarianAsync(member, cancellationToken))
+        {
+            TempData["Flash"] = $"{member.Name} is the only active librarian. Make someone else a librarian first.";
+            return RedirectToAction(nameof(Index));
+        }
+
         await _members.SetActiveAsync(id, active, cancellationToken);
         await _events.AddAsync(
             LibraryEventType.MemberUpdated,
@@ -302,6 +333,40 @@ public sealed class MembersController : Controller
         TempData["Flash"] = active ? $"{member.Name} can borrow again." : $"{member.Name} is inactive.";
         return RedirectToAction(nameof(Index));
     }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetLibrarian(long id, bool librarian, CancellationToken cancellationToken)
+    {
+        var member = await _members.GetByIdAsync(id, cancellationToken);
+        if (member is null)
+        {
+            return NotFound();
+        }
+
+        if (!librarian && await WouldRemoveLastLibrarianAsync(member, cancellationToken))
+        {
+            TempData["Flash"] = $"{member.Name} is the only active librarian. Make someone else a librarian first.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        await _members.SetLibrarianAsync(id, librarian, cancellationToken);
+        await _events.AddAsync(
+            LibraryEventType.MemberUpdated,
+            id,
+            null,
+            librarian ? $"Made {member.Name} a librarian." : $"Removed librarian access from {member.Name}.",
+            _time.GetUtcNow(),
+            cancellationToken);
+        TempData["Flash"] = librarian
+            ? $"{member.Name} is now a librarian and can open this area with their card."
+            : $"{member.Name} is no longer a librarian.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<bool> WouldRemoveLastLibrarianAsync(Member member, CancellationToken cancellationToken) =>
+        member is { IsActive: true, IsLibrarian: true }
+        && await _members.CountActiveLibrariansAsync(cancellationToken) <= 1;
 }
 
 [Area("Admin")]

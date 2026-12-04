@@ -33,13 +33,10 @@ public sealed class RfidReaderService : BackgroundService
             return;
         }
 
-        // TODO: Open Iot.Device.Bindings Mfrc522 (SPI) or Pn532 (I2C) and poll for 13.56 MHz tags.
-        // On each stable UID, push it to the kiosk page:
-        //   await _hub.Clients.All.SendAsync("tagRead", uid, stoppingToken);
-        // Until that reader is wired, use a USB keyboard-emulation reader (Library:RfidMode = Keyboard).
+        // GPIO readers (Mfrc522 and Pn532) are not implemented. Keyboard mode is the working path.
         _ = _hub;
         _logger.LogWarning(
-            "RFID mode {Mode} is not implemented yet. Use a USB keyboard-emulation reader, or finish the Iot.Device.Bindings polling TODO in RfidReaderService.",
+            "RFID mode {Mode} is not implemented. The kiosk is not reading GPIO tags. Use Keyboard mode with a USB keyboard-emulation reader.",
             mode);
 
         try
@@ -75,7 +72,7 @@ public sealed class ReminderService : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _logger.LogInformation(
-            "Overdue reminders are scheduled for {Hour}:00 local. SMTP delivery is not implemented yet.",
+            "Overdue reminder checks are scheduled for {Hour}:00 local. Email is not implemented, so no messages will be sent.",
             _options.Reminder.HourLocal);
 
         while (!stoppingToken.IsCancellationRequested)
@@ -93,10 +90,8 @@ public sealed class ReminderService : BackgroundService
             {
                 var open = await _loans.ListOpenAsync(stoppingToken);
                 var overdue = open.Where(loan => loan.IsOverdue(_time.GetUtcNow())).ToList();
-                // TODO: Group overdue loans by member email and send one message per member
-                // through Library:Smtp (host, port, credentials, from). Do not log message bodies or the SMTP password.
                 _logger.LogInformation(
-                    "Reminder run found {Count} overdue loan(s). Email delivery is still a TODO.",
+                    "Overdue reminder check found {Count} overdue loan(s). Email is not implemented, so nothing was sent.",
                     overdue.Count);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -169,8 +164,9 @@ public sealed class BackupService : BackgroundService
         await using var destination = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={destinationPath};Pooling=False");
         await destination.OpenAsync(cancellationToken);
         source.BackupDatabase(destination);
-        _logger.LogInformation("SQLite backup written to {Path}.", destinationPath);
-        // TODO: when the backup target is a git checkout, commit the snapshot and push it.
+        _logger.LogInformation(
+            "SQLite backup written to {Path}. Copying that file to git is not implemented.",
+            destinationPath);
     }
 }
 
@@ -189,81 +185,58 @@ public sealed class OpenLibraryClient : IOpenLibraryClient
 
     public Task<ImportedBook?> LookupIsbnAsync(string isbn, CancellationToken cancellationToken = default)
     {
-        // TODO: GET https://openlibrary.org/isbn/{isbn}.json with a short timeout.
-        // Cover image: https://covers.openlibrary.org/b/isbn/{isbn}-L.jpg
-        // Map title and authors. Return null on any failure so the kiosk keeps working offline.
-        _logger.LogInformation("Open Library import is not implemented yet (ISBN {Isbn}).", isbn);
+        _logger.LogInformation("Open Library import is not implemented. ISBN {Isbn} was not looked up.", isbn);
         return Task.FromResult<ImportedBook?>(null);
     }
 }
 
-public interface IAdminCredentialVerifier
+public interface ILibrarianAuthenticator
 {
-    bool Verify(string pin);
+    Task<Member?> FindLibrarianAsync(string cardBarcode, CancellationToken cancellationToken = default);
 }
 
-public sealed class AdminCredentialVerifier : IAdminCredentialVerifier
+/// <summary>
+/// A librarian is an active member whose IsLibrarian flag is set. They sign in by scanning their own card.
+/// </summary>
+public sealed class LibrarianAuthenticator : ILibrarianAuthenticator
 {
-    private readonly AdminOptions _admin;
-    private readonly bool _production;
+    private readonly IMemberRepository _members;
 
-    public AdminCredentialVerifier(IOptions<LibraryOptions> options, IHostEnvironment environment)
+    public LibrarianAuthenticator(IMemberRepository members) => _members = members;
+
+    public async Task<Member?> FindLibrarianAsync(string cardBarcode, CancellationToken cancellationToken = default)
     {
-        _admin = options.Value.Admin;
-        _production = environment.IsProduction();
-    }
-
-    public bool Verify(string pin)
-    {
-        if (string.IsNullOrEmpty(pin))
+        var code = ScanCodes.Normalize(cardBarcode);
+        if (!ScanCodes.IsMemberCard(code))
         {
-            return false;
+            return null;
         }
 
-        if (PinHasher.LooksValid(_admin.PinHash))
-        {
-            return PinHasher.Verify(pin, _admin.PinHash);
-        }
-
-        if (_production || string.IsNullOrEmpty(_admin.Pin))
-        {
-            return false;
-        }
-
-        var left = System.Text.Encoding.UTF8.GetBytes(_admin.Pin);
-        var right = System.Text.Encoding.UTF8.GetBytes(pin);
-        return left.Length == right.Length && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(left, right);
+        var member = await _members.GetByBarcodeAsync(code, cancellationToken);
+        return member is { IsActive: true, IsLibrarian: true } ? member : null;
     }
 }
 
 public sealed class AdminLoginThrottle
 {
+    public const int FailuresBeforeDelay = 5;
+    private static readonly TimeSpan BaseDelay = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan MaxDelay = TimeSpan.FromMinutes(15);
     private readonly object _gate = new();
     private readonly Dictionary<string, Attempt> _attempts = new();
-    private static readonly TimeSpan Window = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan Lockout = TimeSpan.FromMinutes(1);
-    private const int Limit = 8;
 
-    public bool IsLocked(string key, DateTimeOffset now)
+    public bool IsLocked(string key, DateTimeOffset now) => RemainingLock(key, now) is not null;
+
+    public TimeSpan? RemainingLock(string key, DateTimeOffset now)
     {
         lock (_gate)
         {
-            if (!_attempts.TryGetValue(key, out var attempt))
+            if (!_attempts.TryGetValue(key, out var attempt) || attempt.LockedUntil is not { } until || until <= now)
             {
-                return false;
+                return null;
             }
 
-            if (attempt.LockedUntil is { } until && until > now)
-            {
-                return true;
-            }
-
-            if (now - attempt.WindowStart > Window)
-            {
-                _attempts.Remove(key);
-            }
-
-            return false;
+            return until - now;
         }
     }
 
@@ -271,22 +244,21 @@ public sealed class AdminLoginThrottle
     {
         lock (_gate)
         {
-            if (!_attempts.TryGetValue(key, out var attempt) || now - attempt.WindowStart > Window)
+            var failures = _attempts.TryGetValue(key, out var attempt) ? attempt.Failures + 1 : 1;
+            DateTimeOffset? lockedUntil = null;
+            if (failures >= FailuresBeforeDelay)
             {
-                attempt = new Attempt(now, 0, null);
+                var steps = Math.Min(failures - FailuresBeforeDelay, 10);
+                var delay = TimeSpan.FromTicks((long)(BaseDelay.Ticks * Math.Pow(2, steps)));
+                if (delay > MaxDelay)
+                {
+                    delay = MaxDelay;
+                }
+
+                lockedUntil = now.Add(delay);
             }
 
-            var failures = attempt.Failures + 1;
-            DateTimeOffset? lockedUntil = attempt.LockedUntil;
-            var windowStart = attempt.WindowStart;
-            if (failures >= Limit)
-            {
-                lockedUntil = now.Add(Lockout);
-                failures = 0;
-                windowStart = now;
-            }
-
-            _attempts[key] = new Attempt(windowStart, failures, lockedUntil);
+            _attempts[key] = new Attempt(failures, lockedUntil);
         }
     }
 
@@ -298,5 +270,5 @@ public sealed class AdminLoginThrottle
         }
     }
 
-    private sealed record Attempt(DateTimeOffset WindowStart, int Failures, DateTimeOffset? LockedUntil);
+    private sealed record Attempt(int Failures, DateTimeOffset? LockedUntil);
 }

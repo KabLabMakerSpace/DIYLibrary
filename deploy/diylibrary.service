@@ -12,7 +12,10 @@ ExecStart=/opt/diylibrary/DIYLibrary.Web
 Restart=on-failure
 RestartSec=3
 Environment=ASPNETCORE_ENVIRONMENT=Production
-Environment=ASPNETCORE_URLS=http://0.0.0.0:5000
+# Loopback only. Chromium on this Pi still opens the kiosk and the librarian sign-in page.
+# The admin area is not served on the LAN, so librarian card numbers are not sent in the clear to other machines.
+# TLS is not configured. Do not change this to 0.0.0.0 unless the connection is encrypted.
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5000
 Environment=DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=0
 NoNewPrivileges=true
 PrivateTmp=true

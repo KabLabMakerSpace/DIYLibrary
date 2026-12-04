@@ -25,19 +25,20 @@ fi
 
 if command -v apt-get >/dev/null 2>&1; then
   apt-get update
-  apt-get install -y curl
+  apt-get install -y curl rsync
   apt-get install -y chromium || apt-get install -y chromium-browser || true
 fi
 
-mkdir -p "${INSTALL_DIR}"
-if command -v rsync >/dev/null 2>&1; then
-  rsync -a --delete \
-    --exclude data \
-    --exclude appsettings.Production.json \
-    "${PUBLISH}/" "${INSTALL_DIR}/"
-else
-  cp -a "${PUBLISH}/." "${INSTALL_DIR}/"
+if ! command -v rsync >/dev/null 2>&1; then
+  echo "rsync is required so an existing data/ directory and appsettings.Production.json are not overwritten." >&2
+  exit 1
 fi
+
+mkdir -p "${INSTALL_DIR}"
+rsync -a --delete \
+  --exclude data \
+  --exclude appsettings.Production.json \
+  "${PUBLISH}/" "${INSTALL_DIR}/"
 
 mkdir -p "${INSTALL_DIR}/data/backups"
 chown -R diylibrary:diylibrary "${INSTALL_DIR}/data"
@@ -50,19 +51,13 @@ if [[ ! -f "${INSTALL_DIR}/appsettings.Production.json" ]]; then
   install -m 0640 "${SCRIPT_DIR}/appsettings.Production.example.json" "${INSTALL_DIR}/appsettings.Production.json"
   chown diylibrary:diylibrary "${INSTALL_DIR}/appsettings.Production.json"
   echo "Wrote ${INSTALL_DIR}/appsettings.Production.json"
-  echo "Replace Library:Admin:PinHash before the service will stay up:"
-  echo "  ${INSTALL_DIR}/DIYLibrary.Web --hash-pin 'a-long-pin'"
 fi
 
 systemctl daemon-reload
-if grep -q 'pbkdf2-sha256' "${INSTALL_DIR}/appsettings.Production.json"; then
-  systemctl enable --now diylibrary.service
-  echo "DIYLibrary is running. Kiosk URL: http://localhost:5000"
-else
-  systemctl enable diylibrary.service
-  echo "The service is enabled and will start on boot after PinHash is set."
-  echo "Start it once the hash is in place: systemctl start diylibrary"
-fi
+systemctl enable --now diylibrary.service
+echo "DIYLibrary is running. Kiosk URL: http://localhost:5000"
+echo "If no one is a librarian yet, add the first one by membership card:"
+echo "  cd ${INSTALL_DIR} && sudo -u diylibrary ASPNETCORE_ENVIRONMENT=Production ./DIYLibrary.Web --add-librarian M-0001 'Full Name'"
 
 if [[ -n "${DESKTOP_USER}" && -d "/home/${DESKTOP_USER}" ]]; then
   AUTOSTART="/home/${DESKTOP_USER}/.config/autostart"

@@ -20,15 +20,44 @@ public sealed class KioskFlowTests : IAsyncDisposable
     public async Task Home_shows_the_catalog_and_a_start_button()
     {
         var client = _factory.CreateClient();
-        var home = await client.GetStringAsync("/");
+        var response = await client.GetAsync("/");
+        var home = await response.Content.ReadAsStringAsync();
 
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
+        Assert.Contains("frame-ancestors 'none'", response.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
+        Assert.Equal("no-referrer", response.Headers.GetValues("Referrer-Policy").Single());
+        Assert.False(response.Headers.Contains("Strict-Transport-Security"));
         Assert.Contains("Touch To Borrow", home, StringComparison.Ordinal);
+        Assert.Contains("Scan to visit the repo", home, StringComparison.Ordinal);
+        Assert.Contains("<svg", home, StringComparison.Ordinal);
         Assert.Contains("Start", home, StringComparison.Ordinal);
         Assert.Contains(SampleCatalog.NormanTitle, home, StringComparison.Ordinal);
         Assert.Contains("/Kiosk/Cover/", home, StringComparison.Ordinal);
 
         var checkout = await client.GetStringAsync("/Kiosk/Checkout");
         Assert.Contains("Scan a book", checkout, StringComparison.Ordinal);
+        Assert.Contains("Scan to visit the repo", checkout, StringComparison.Ordinal);
+        Assert.Contains("does not check that book out", home, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Home_hides_a_copy_that_is_checked_out()
+    {
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = true,
+            HandleCookies = true
+        });
+        var checkout = await client.GetStringAsync("/Kiosk/Checkout");
+        var bag = await PostScanAsync(client, checkout, SampleCatalog.NormanRfid);
+        await Task.Delay(TimeSpan.FromMilliseconds(600));
+        await PostScanAsync(client, bag, SampleCatalog.AdaBarcode);
+
+        var home = await client.GetStringAsync("/");
+
+        Assert.DoesNotContain(SampleCatalog.NormanTitle, home, StringComparison.Ordinal);
+        Assert.Contains(SampleCatalog.PragTitle, home, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -108,7 +137,11 @@ public sealed class KioskFlowTests : IAsyncDisposable
         Assert.Contains("Card not recognized", rejected, StringComparison.Ordinal);
         Assert.Contains(SampleCatalog.NormanTitle, rejected, StringComparison.Ordinal);
 
-        await client.GetAsync("/Kiosk/Logout");
+        var getLogout = await client.GetAsync("/Kiosk/Logout");
+        Assert.True(getLogout.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
+        var stillThere = await client.GetStringAsync("/Kiosk/Checkout");
+        Assert.Contains(SampleCatalog.NormanTitle, stillThere, StringComparison.Ordinal);
+        await PostFormAsync(client, "/Kiosk/Logout", stillThere, new Dictionary<string, string>());
         var cleared = await client.GetStringAsync("/");
         Assert.Contains("Touch To Borrow", cleared, StringComparison.Ordinal);
         Assert.DoesNotContain("Book bag", cleared, StringComparison.Ordinal);
@@ -152,7 +185,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Staff_pin_unlocks_the_admin_area()
+    public async Task Librarian_card_unlocks_the_admin_area()
     {
         var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
         {
@@ -163,20 +196,60 @@ public sealed class KioskFlowTests : IAsyncDisposable
         var loginResponse = await client.GetAsync("/Admin");
         var login = await loginResponse.Content.ReadAsStringAsync();
         Assert.True(loginResponse.IsSuccessStatusCode, login);
-        Assert.Contains("Staff PIN", login, StringComparison.Ordinal);
+        Assert.Contains("Librarian sign-in", login, StringComparison.Ordinal);
+        Assert.DoesNotContain("PIN", login, StringComparison.Ordinal);
 
-        var denied = await PostFormAsync(client, "/Admin/Account/Login", login, new Dictionary<string, string>
+        var member = await PostFormAsync(client, "/Admin/Account/Login", login, new Dictionary<string, string>
         {
-            ["Pin"] = "0000"
+            ["CardBarcode"] = SampleCatalog.AdaBarcode
         });
-        Assert.Contains("That PIN is not right.", denied, StringComparison.Ordinal);
+        Assert.Contains("not a librarian card", member, StringComparison.Ordinal);
 
-        var dashboard = await PostFormAsync(client, "/Admin/Account/Login", denied, new Dictionary<string, string>
+        var unknown = await PostFormAsync(client, "/Admin/Account/Login", member, new Dictionary<string, string>
         {
-            ["Pin"] = "1234"
+            ["CardBarcode"] = "M-9999"
         });
-        Assert.Contains("DIYLibrary", dashboard, StringComparison.Ordinal);
+        Assert.Contains("not a librarian card", unknown, StringComparison.Ordinal);
+
+        var dashboard = await PostFormAsync(client, "/Admin/Account/Login", unknown, new Dictionary<string, string>
+        {
+            ["CardBarcode"] = SampleCatalog.LibrarianBarcode
+        });
         Assert.Contains("Overview", dashboard, StringComparison.Ordinal);
+        Assert.Contains(SampleCatalog.GraceName, dashboard, StringComparison.Ordinal);
+
+        var members = await client.GetStringAsync("/Admin/Members");
+        Assert.Contains("Make librarian", members, StringComparison.Ordinal);
+        Assert.Contains("Remove librarian", members, StringComparison.Ordinal);
+
+        // Grace is the only librarian, so she cannot remove her own flag.
+        var refused = await PostFormAsync(client, "/Admin/Members/SetLibrarian", members, new Dictionary<string, string>
+        {
+            ["id"] = "2",
+            ["librarian"] = "false"
+        });
+        Assert.Contains("only active librarian", refused, StringComparison.Ordinal);
+
+        // Make Ada a librarian, then Grace removes her own flag and her session ends.
+        var promoted = await PostFormAsync(client, "/Admin/Members/SetLibrarian", refused, new Dictionary<string, string>
+        {
+            ["id"] = "1",
+            ["librarian"] = "true"
+        });
+        Assert.Contains("is now a librarian", promoted, StringComparison.Ordinal);
+
+        var signedOut = await PostFormAsync(client, "/Admin/Members/SetLibrarian", promoted, new Dictionary<string, string>
+        {
+            ["id"] = "2",
+            ["librarian"] = "false"
+        });
+        Assert.Contains("Librarian sign-in", signedOut, StringComparison.Ordinal);
+
+        var ada = await PostFormAsync(client, "/Admin/Account/Login", signedOut, new Dictionary<string, string>
+        {
+            ["CardBarcode"] = SampleCatalog.AdaBarcode
+        });
+        Assert.Contains("Overview", ada, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
     }
 
@@ -217,18 +290,6 @@ public sealed class KioskFlowTests : IAsyncDisposable
 
         Assert.True(match.Success, "Antiforgery token was missing from the page.");
         return match.Groups[1].Value;
-    }
-
-    private static string ExtractLoans(string html)
-    {
-        var start = html.IndexOf("Your loans", StringComparison.Ordinal);
-        if (start < 0)
-        {
-            return "";
-        }
-
-        var end = html.IndexOf("scan-bar", start, StringComparison.Ordinal);
-        return end < 0 ? html[start..] : html[start..end];
     }
 
     private sealed class DiyLibraryFactory : WebApplicationFactory<Program>

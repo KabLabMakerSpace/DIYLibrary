@@ -2,11 +2,12 @@ using System.ComponentModel.DataAnnotations;
 
 namespace DIYLibrary.Web.Models;
 
-public sealed class PinForm
+public sealed class LibrarianLoginForm
 {
-    [Required(ErrorMessage = "Enter the staff PIN.")]
-    [DataType(DataType.Password)]
-    public string Pin { get; set; } = "";
+    [Required(ErrorMessage = "Scan your librarian membership card.")]
+    [StringLength(64)]
+    [Display(Name = "Librarian card")]
+    public string CardBarcode { get; set; } = "";
 }
 
 public sealed class MemberForm
@@ -26,6 +27,9 @@ public sealed class MemberForm
 
     [StringLength(40)]
     public string? Phone { get; set; }
+
+    [Display(Name = "Librarian")]
+    public bool IsLibrarian { get; set; }
 }
 
 public sealed class BookForm
