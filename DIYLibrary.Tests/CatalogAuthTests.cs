@@ -17,9 +17,9 @@ public sealed class CatalogAuthTests : IAsyncDisposable
     }
 
     [Theory]
-    [InlineData("/Books/Lookup?code=9780465050659")]
-    [InlineData("/Members/Lookup?barcode=M-1001")]
-    [InlineData("/Loans/Open?memberId=1")]
+    [InlineData("/api/books/lookup?code=9780465050659")]
+    [InlineData("/api/members/lookup?barcode=M-1001")]
+    [InlineData("/api/loans/open?memberId=1")]
     public async Task Unauthenticated_lookups_are_sent_to_the_librarian_login(string path)
     {
         var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
@@ -27,7 +27,7 @@ public sealed class CatalogAuthTests : IAsyncDisposable
         var response = await client.GetAsync(path);
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Contains("/Admin/Account/Login", response.Headers.Location?.OriginalString, StringComparison.Ordinal);
+        Assert.Contains("/Kiosk/Checkout", response.Headers.Location?.OriginalString, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -53,13 +53,13 @@ public sealed class CatalogAuthTests : IAsyncDisposable
             AllowAutoRedirect = true,
             HandleCookies = true
         });
-        var login = await client.GetStringAsync("/Admin/Account/Login");
-        await PostFormAsync(client, "/Admin/Account/Login", login, new Dictionary<string, string>
+        var checkout = await client.GetStringAsync("/Kiosk/Checkout");
+        await PostFormAsync(client, "/Kiosk/Scan", checkout, new Dictionary<string, string>
         {
-            ["CardBarcode"] = SampleCatalog.LibrarianBarcode
+            ["code"] = SampleCatalog.LibrarianBarcode
         });
 
-        var lookup = await client.GetStringAsync("/Books/Lookup?code=9780465050659");
+        var lookup = await client.GetStringAsync("/api/books/lookup?code=9780465050659");
 
         Assert.Contains(SampleCatalog.NormanTitle, lookup, StringComparison.Ordinal);
         Assert.Contains(SampleCatalog.NormanRfid, lookup, StringComparison.Ordinal);

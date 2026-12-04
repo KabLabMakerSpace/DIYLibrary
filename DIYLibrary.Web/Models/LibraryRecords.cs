@@ -23,6 +23,12 @@ public sealed class Book
     public string? RfidTagId { get; set; }
     public string Status { get; set; } = BookStatus.Available;
     public DateTimeOffset AddedAt { get; set; }
+
+    /// <summary>
+    /// When set, this copy's RFID tag signs that member in as a librarian.
+    /// The member must still be an active librarian at scan time. The ISBN does not.
+    /// </summary>
+    public long? LibrarianMemberId { get; set; }
 }
 
 public sealed class Loan
@@ -81,6 +87,7 @@ public static class LibraryEventType
     public const string MemberUpdated = "MemberUpdated";
     public const string LibrarianReturn = "LibrarianReturn";
     public const string LibrarianLogin = "LibrarianLogin";
+    public const string LibrarianBookAssigned = "LibrarianBookAssigned";
 }
 
 public static class KioskUndoAction
@@ -169,6 +176,13 @@ public sealed class KioskViewModel
     public int TimeoutSeconds { get; set; } = 30;
 
     public bool HoldSession => Member is not null || Bag.Count > 0;
+    public bool PromptForLibrarian { get; set; }
+}
+
+public sealed class BookListViewModel
+{
+    public IReadOnlyList<Book> Books { get; set; } = [];
+    public IReadOnlyList<Member> Members { get; set; } = [];
 }
 
 public sealed class KioskHomeViewModel

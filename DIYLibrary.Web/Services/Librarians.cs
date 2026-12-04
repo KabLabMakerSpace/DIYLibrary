@@ -25,6 +25,11 @@ public static class LibrarianSession
         return new ClaimsPrincipal(identity);
     }
 
+    public static Task SignInAsync(HttpContext httpContext, Member librarian) =>
+        httpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            CreatePrincipal(librarian));
+
     public static long? MemberId(ClaimsPrincipal? principal)
     {
         var value = principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;

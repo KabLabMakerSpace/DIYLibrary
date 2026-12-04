@@ -48,6 +48,21 @@
         <span class="text-danger" asp-validation-for="RfidTagId"></span>
     </div>
     <div class="mb-3">
+        @{
+            var librarians = ViewData["Librarians"] as IReadOnlyList<Member> ?? [];
+        }
+        <label class="form-label" asp-for="LibrarianMemberId"></label>
+        <select class="form-select" asp-for="LibrarianMemberId">
+            <option value="">Not a librarian credential</option>
+            @foreach (var librarian in librarians)
+            {
+                <option value="@librarian.Id">@librarian.Name</option>
+            }
+        </select>
+        <p class="form-text">Scanning this copy's RFID tag signs that librarian in. An ISBN does not, because it is printed on the book and may match other copies.</p>
+        <span class="text-danger" asp-validation-for="LibrarianMemberId"></span>
+    </div>
+    <div class="mb-3">
         <label class="form-label" asp-for="CoverUrl"></label>
         <input class="form-control" asp-for="CoverUrl" placeholder="https://covers.openlibrary.org/..." />
         <span class="text-danger" asp-validation-for="CoverUrl"></span>

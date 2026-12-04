@@ -21,7 +21,8 @@ public sealed class LanOnlyAdminMiddleware
             || path.StartsWithSegments("/Dashboard")
             || path.StartsWithSegments("/Books")
             || path.StartsWithSegments("/Members")
-            || path.StartsWithSegments("/Loans");
+            || path.StartsWithSegments("/Loans")
+            || path.StartsWithSegments("/api");
         if (!options.Value.Admin.LanOnly || !isAdminRoute)
         {
             await _next(context);
