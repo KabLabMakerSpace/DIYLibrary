@@ -55,6 +55,9 @@ public sealed class BookForm
     [Range(1, 99)]
     [Display(Name = "Copy number")]
     public int CopyNumber { get; set; } = 1;
+
+    [Display(Name = "Librarian credential for")]
+    public long? LibrarianMemberId { get; set; }
 }
 
 public sealed class IsbnImportForm

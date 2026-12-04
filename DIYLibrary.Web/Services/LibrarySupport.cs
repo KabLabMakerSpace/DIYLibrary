@@ -259,6 +259,7 @@ public static class KioskSession
     public const string LastCodeAt = "kiosk.lastCodeAt";
     public const string Heartbeat = "kiosk.heartbeat";
     public const string Bag = "kiosk.bag";
+    public const string LibrarianReturnUrl = "kiosk.librarianReturnUrl";
 }
 
 public sealed class KioskUndo

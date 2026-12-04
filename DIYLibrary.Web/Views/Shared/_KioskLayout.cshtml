@@ -3,7 +3,11 @@
     var member = kiosk?.Member;
     var timeout = kiosk?.TimeoutSeconds ?? 30;
     var flashKind = kiosk?.FlashKind ?? "";
-    var holdSession = kiosk?.HoldSession == true;
+    var librarian = User.Identity?.IsAuthenticated == true;
+    var holdSession = kiosk?.HoldSession == true
+        || (librarian && !string.IsNullOrEmpty(Context.Session.GetString(KioskSession.MemberId)))
+        || !string.IsNullOrEmpty(Context.Session.GetString(KioskSession.Bag));
+    var watchIdle = kiosk is not null || librarian;
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -19,7 +23,7 @@
 <body class="kiosk theme-app bg-primary"
       data-member-id="@(member?.Id.ToString() ?? "")"
       data-hold-session="@(holdSession ? "1" : "")"
-      data-return-home="@(kiosk is not null ? "1" : "")"
+      data-return-home="@(watchIdle ? "1" : "")"
       data-timeout-seconds="@timeout"
       data-logout-url="@Url.Action("Logout", "Kiosk")"
       data-pulse-url="@Url.Action("Pulse", "Kiosk")"
@@ -28,6 +32,15 @@
         @Html.AntiForgeryToken()
     </form>
     <div class="container kiosk-stage d-flex flex-column flex-grow-1 py-3">
+        @if (librarian)
+        {
+            <nav class="librarian-menu" aria-label="Librarian">
+                <a class="btn btn-warning rounded-3 fw-bold" asp-controller="Dashboard" asp-action="Index">Overview</a>
+                <a class="btn btn-warning rounded-3 fw-bold" asp-controller="Books" asp-action="Index">Books</a>
+                <a class="btn btn-warning rounded-3 fw-bold" asp-controller="Members" asp-action="Index">Members</a>
+                <a class="btn btn-warning rounded-3 fw-bold" asp-controller="Loans" asp-action="Index">Loans</a>
+            </nav>
+        }
         @RenderBody()
     </div>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>

@@ -8,13 +8,15 @@ public interface IBookRepository
     Task<Book?> GetByIdAsync(long id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Book>> ListAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Book>> FindAllByScanCodeAsync(string code, CancellationToken cancellationToken = default);
+    Task<Book?> FindLibrarianCredentialByRfidAsync(string rfid, CancellationToken cancellationToken = default);
     Task<int> CountAsync(CancellationToken cancellationToken = default);
     Task<Book> InsertAsync(Book book, CancellationToken cancellationToken = default);
+    Task SetLibrarianMemberAsync(long id, long? librarianMemberId, CancellationToken cancellationToken = default);
 }
 
 public sealed class BookRepository : IBookRepository
 {
-    private const string Columns = "Id, Isbn, Title, Author, CoverUrl, CopyNumber, RfidTagId, Status, AddedAt";
+    private const string Columns = "Id, Isbn, Title, Author, CoverUrl, CopyNumber, RfidTagId, Status, AddedAt, LibrarianMemberId";
     private readonly IDbConnectionFactory _db;
 
     public BookRepository(IDbConnectionFactory db) => _db = db;
@@ -59,6 +61,26 @@ public sealed class BookRepository : IBookRepository
         return rows.ToList();
     }
 
+    public async Task<Book?> FindLibrarianCredentialByRfidAsync(string rfid, CancellationToken cancellationToken = default)
+    {
+        var upper = rfid.Trim().ToUpperInvariant();
+        if (upper.Length == 0)
+        {
+            return null;
+        }
+
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        return await connection.QuerySingleOrDefaultAsync<Book>(new CommandDefinition(
+            $"""
+            SELECT {Columns}
+            FROM Books
+            WHERE UPPER(IFNULL(RfidTagId, '')) = @upper
+              AND LibrarianMemberId IS NOT NULL
+            """,
+            new { upper },
+            cancellationToken: cancellationToken));
+    }
+
     public async Task<int> CountAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = await _db.OpenAsync(cancellationToken);
@@ -81,13 +103,22 @@ public sealed class BookRepository : IBookRepository
         await using var connection = await _db.OpenAsync(cancellationToken);
         book.Id = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
             """
-            INSERT INTO Books (Isbn, Title, Author, CoverUrl, CopyNumber, RfidTagId, Status, AddedAt)
-            VALUES (@Isbn, @Title, @Author, @CoverUrl, @CopyNumber, @RfidTagId, @Status, @AddedAt);
+            INSERT INTO Books (Isbn, Title, Author, CoverUrl, CopyNumber, RfidTagId, Status, AddedAt, LibrarianMemberId)
+            VALUES (@Isbn, @Title, @Author, @CoverUrl, @CopyNumber, @RfidTagId, @Status, @AddedAt, @LibrarianMemberId);
             SELECT last_insert_rowid();
             """,
             book,
             cancellationToken: cancellationToken));
         return book;
+    }
+
+    public async Task SetLibrarianMemberAsync(long id, long? librarianMemberId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE Books SET LibrarianMemberId = @librarianMemberId WHERE Id = @id",
+            new { id, librarianMemberId },
+            cancellationToken: cancellationToken));
     }
 
     private static string? BlankToNull(string? value)

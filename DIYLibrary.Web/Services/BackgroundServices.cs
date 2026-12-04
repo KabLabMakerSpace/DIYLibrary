@@ -193,16 +193,30 @@ public sealed class OpenLibraryClient : IOpenLibraryClient
 public interface ILibrarianAuthenticator
 {
     Task<Member?> FindLibrarianAsync(string cardBarcode, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Resolves a kiosk scan to an active librarian.
+    /// A membership card matches <see cref="FindLibrarianAsync"/>.
+    /// A book matches only when its RFID tag is assigned to an active librarian.
+    /// An ISBN never matches, and a book that is merely on loan does not match.
+    /// </summary>
+    Task<Member?> FindLibrarianByScanAsync(string code, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
-/// A librarian is an active member whose IsLibrarian flag is set. They sign in by scanning their own card.
+/// A librarian is an active member whose IsLibrarian flag is set.
+/// They sign in by scanning their own card, or a book copy assigned to them, at the kiosk.
 /// </summary>
 public sealed class LibrarianAuthenticator : ILibrarianAuthenticator
 {
     private readonly IMemberRepository _members;
+    private readonly IBookRepository _books;
 
-    public LibrarianAuthenticator(IMemberRepository members) => _members = members;
+    public LibrarianAuthenticator(IMemberRepository members, IBookRepository books)
+    {
+        _members = members;
+        _books = books;
+    }
 
     public async Task<Member?> FindLibrarianAsync(string cardBarcode, CancellationToken cancellationToken = default)
     {
@@ -215,6 +229,24 @@ public sealed class LibrarianAuthenticator : ILibrarianAuthenticator
         var member = await _members.GetByBarcodeAsync(code, cancellationToken);
         return member is { IsActive: true, IsLibrarian: true } ? member : null;
     }
+
+    public async Task<Member?> FindLibrarianByScanAsync(string code, CancellationToken cancellationToken = default)
+    {
+        var normalized = ScanCodes.Normalize(code);
+        if (ScanCodes.IsMemberCard(normalized))
+        {
+            return await FindLibrarianAsync(normalized, cancellationToken);
+        }
+
+        var book = await _books.FindLibrarianCredentialByRfidAsync(normalized, cancellationToken);
+        if (book?.LibrarianMemberId is not long memberId)
+        {
+            return null;
+        }
+
+        var member = await _members.GetByIdAsync(memberId, cancellationToken);
+        return member is { IsActive: true, IsLibrarian: true } ? member : null;
+    }
 }
 
 public sealed class AdminLoginThrottle
@@ -224,6 +256,15 @@ public sealed class AdminLoginThrottle
     private static readonly TimeSpan MaxDelay = TimeSpan.FromMinutes(15);
     private readonly object _gate = new();
     private readonly Dictionary<string, Attempt> _attempts = new();
+
+    public static string KeyFor(HttpContext httpContext) =>
+        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    public static string LockoutMessage(TimeSpan remaining)
+    {
+        var seconds = Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
+        return $"Too many attempts. Wait {seconds} seconds and try again.";
+    }
 
     public bool IsLocked(string key, DateTimeOffset now) => RemainingLock(key, now) is not null;
 

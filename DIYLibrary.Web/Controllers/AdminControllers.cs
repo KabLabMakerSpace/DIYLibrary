@@ -1,3 +1,4 @@
+using System.Globalization;
 using DIYLibrary.Web.Data;
 using DIYLibrary.Web.Models;
 using DIYLibrary.Web.Services;
@@ -80,8 +81,8 @@ public sealed class AccountController : Controller
             return RedirectToAction("Index", "Dashboard");
         }
 
-        ViewData["ReturnUrl"] = returnUrl;
-        return View(new LibrarianLoginForm());
+        // The kiosk scan field is the login step. This page only remains for a posted card.
+        return RedirectToAction("Checkout", "Kiosk", new { returnUrl });
     }
 
     [AllowAnonymous]
@@ -90,13 +91,12 @@ public sealed class AccountController : Controller
     public async Task<IActionResult> Login(LibrarianLoginForm form, string? returnUrl, CancellationToken cancellationToken)
     {
         ViewData["ReturnUrl"] = returnUrl;
-        var key = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var key = AdminLoginThrottle.KeyFor(HttpContext);
         var now = _time.GetUtcNow();
         var remaining = _throttle.RemainingLock(key, now);
         if (remaining is { } wait)
         {
-            var seconds = Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds));
-            ModelState.AddModelError(string.Empty, $"Too many attempts. Wait {seconds} seconds and try again.");
+            ModelState.AddModelError(string.Empty, AdminLoginThrottle.LockoutMessage(wait));
             return View(new LibrarianLoginForm());
         }
 
@@ -115,9 +115,8 @@ public sealed class AccountController : Controller
         }
 
         _throttle.RecordSuccess(key);
-        await HttpContext.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            LibrarianSession.CreatePrincipal(librarian));
+        await LibrarianSession.SignInAsync(HttpContext, librarian);
+        HttpContext.Session.SetString(KioskSession.MemberId, librarian.Id.ToString(CultureInfo.InvariantCulture));
         await _events.AddAsync(LibraryEventType.LibrarianLogin, librarian.Id, null, $"{librarian.Name} opened the librarian area.", now, cancellationToken);
 
         if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
@@ -133,7 +132,8 @@ public sealed class AccountController : Controller
     public async Task<IActionResult> Logout()
     {
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-        return RedirectToAction("Login");
+        HttpContext.Session.Clear();
+        return RedirectToAction("Index", "Kiosk");
     }
 }
 
@@ -141,6 +141,7 @@ public sealed class AccountController : Controller
 public sealed class BooksController : Controller
 {
     private readonly IBookRepository _books;
+    private readonly IMemberRepository _members;
     private readonly IEventRepository _events;
     private readonly IOpenLibraryClient _openLibrary;
     private readonly LibraryOptions _options;
@@ -148,12 +149,14 @@ public sealed class BooksController : Controller
 
     public BooksController(
         IBookRepository books,
+        IMemberRepository members,
         IEventRepository events,
         IOpenLibraryClient openLibrary,
         IOptions<LibraryOptions> options,
         TimeProvider time)
     {
         _books = books;
+        _members = members;
         _events = events;
         _openLibrary = openLibrary;
         _options = options.Value;
@@ -163,11 +166,19 @@ public sealed class BooksController : Controller
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
         ViewData["Flash"] = TempData["Flash"];
-        return View(await _books.ListAsync(cancellationToken));
+        return View(new BookListViewModel
+        {
+            Books = await _books.ListAsync(cancellationToken),
+            Members = await _members.ListAsync(cancellationToken)
+        });
     }
 
     [HttpGet]
-    public IActionResult Create() => View(new BookForm());
+    public async Task<IActionResult> Create(CancellationToken cancellationToken)
+    {
+        await LoadLibrariansAsync(cancellationToken);
+        return View(new BookForm());
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -175,12 +186,24 @@ public sealed class BooksController : Controller
     {
         if (!ModelState.IsValid)
         {
+            await LoadLibrariansAsync(cancellationToken);
             return View(form);
         }
 
         if (!CoverUrlPolicy.IsAcceptableForSave(form.CoverUrl, _options.Covers.AllowedHosts))
         {
             ModelState.AddModelError(nameof(form.CoverUrl), "Use an https cover URL on an allowed host, or leave it blank.");
+            await LoadLibrariansAsync(cancellationToken);
+            return View(form);
+        }
+
+        var librarianError = await ValidateLibrarianAssignmentAsync(form.LibrarianMemberId, form.RfidTagId, cancellationToken);
+        if (librarianError is not null)
+        {
+            ModelState.AddModelError(
+                string.IsNullOrWhiteSpace(form.RfidTagId) ? nameof(form.RfidTagId) : nameof(form.LibrarianMemberId),
+                librarianError);
+            await LoadLibrariansAsync(cancellationToken);
             return View(form);
         }
 
@@ -195,17 +218,98 @@ public sealed class BooksController : Controller
                 CoverUrl = form.CoverUrl,
                 CopyNumber = form.CopyNumber,
                 Status = BookStatus.Available,
-                AddedAt = _time.GetUtcNow()
+                AddedAt = _time.GetUtcNow(),
+                LibrarianMemberId = form.LibrarianMemberId
             }, cancellationToken);
             await _events.AddAsync(LibraryEventType.BookCreated, null, book.Id, $"Added \"{book.Title}\".", _time.GetUtcNow(), cancellationToken);
+            if (form.LibrarianMemberId is long librarianId)
+            {
+                var librarian = await _members.GetByIdAsync(librarianId, cancellationToken);
+                await _events.AddAsync(
+                    LibraryEventType.LibrarianBookAssigned,
+                    librarianId,
+                    book.Id,
+                    $"Assigned \"{book.Title}\" as a librarian scan for {librarian?.Name ?? "a librarian"}.",
+                    _time.GetUtcNow(),
+                    cancellationToken);
+            }
             TempData["Flash"] = $"Added {book.Title}.";
             return RedirectToAction(nameof(Index));
         }
         catch (SqliteException ex) when (SqliteErrors.IsConstraint(ex))
         {
             ModelState.AddModelError(nameof(form.RfidTagId), "That RFID tag is already assigned to a book.");
+            await LoadLibrariansAsync(cancellationToken);
             return View(form);
         }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AssignLibrarian(long id, long? librarianMemberId, CancellationToken cancellationToken)
+    {
+        var book = await _books.GetByIdAsync(id, cancellationToken);
+        if (book is null)
+        {
+            return NotFound();
+        }
+
+        if (librarianMemberId is null or 0)
+        {
+            await _books.SetLibrarianMemberAsync(id, null, cancellationToken);
+            await _events.AddAsync(
+                LibraryEventType.LibrarianBookAssigned,
+                null,
+                book.Id,
+                $"Cleared the librarian scan on \"{book.Title}\".",
+                _time.GetUtcNow(),
+                cancellationToken);
+            TempData["Flash"] = $"{book.Title} is a normal catalog copy.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var member = await _members.GetByIdAsync(librarianMemberId.Value, cancellationToken);
+        var error = await ValidateLibrarianAssignmentAsync(member?.Id, book.RfidTagId, cancellationToken);
+        if (error is not null || member is null)
+        {
+            TempData["Flash"] = error ?? "Choose an active librarian.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        await _books.SetLibrarianMemberAsync(id, member.Id, cancellationToken);
+        await _events.AddAsync(
+            LibraryEventType.LibrarianBookAssigned,
+            member.Id,
+            book.Id,
+            $"Assigned \"{book.Title}\" as a librarian scan for {member.Name}.",
+            _time.GetUtcNow(),
+            cancellationToken);
+        TempData["Flash"] = $"Scanning the tag on {book.Title} now signs in {member.Name}.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<string?> ValidateLibrarianAssignmentAsync(long? librarianMemberId, string? rfid, CancellationToken cancellationToken)
+    {
+        if (librarianMemberId is null or 0)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(rfid))
+        {
+            return "Add an RFID tag before this copy can sign a librarian in. An ISBN is shared, so it cannot.";
+        }
+
+        var member = await _members.GetByIdAsync(librarianMemberId.Value, cancellationToken);
+        return member is { IsActive: true, IsLibrarian: true }
+            ? null
+            : "Choose an active librarian. Scanning the tag signs that person in.";
+    }
+
+    private async Task LoadLibrariansAsync(CancellationToken cancellationToken)
+    {
+        var members = await _members.ListAsync(cancellationToken);
+        ViewData["Librarians"] = members.Where(member => member.IsActive && member.IsLibrarian).ToList();
     }
 
     [HttpPost]
@@ -225,6 +329,7 @@ public sealed class BooksController : Controller
             return RedirectToAction(nameof(Create));
         }
 
+        await LoadLibrariansAsync(cancellationToken);
         return View("Create", new BookForm
         {
             Title = imported.Title,
@@ -355,7 +460,7 @@ public sealed class MembersController : Controller
             _time.GetUtcNow(),
             cancellationToken);
         TempData["Flash"] = librarian
-            ? $"{member.Name} is now a librarian and can open this area with their card."
+            ? $"{member.Name} is now a librarian and can open this area by scanning their card or an assigned book."
             : $"{member.Name} is no longer a librarian.";
         return RedirectToAction(nameof(Index));
     }

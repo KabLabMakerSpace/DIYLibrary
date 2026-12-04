@@ -10,7 +10,7 @@ The design is written up in [docs/DESIGN.md](docs/DESIGN.md).
 - **Barcode membership cards** (Code 128 or QR) read by a USB barcode scanner
 - **RFID-tagged books** (13.56 MHz HF stickers) read by a USB or GPIO RFID reader
 - **Automatic book import** from an ISBN scan using the Open Library API (title, author, cover)
-- **Librarian area** for managing books, members, loans, and overdue reports. A librarian opens it by scanning their own membership card; a member is a librarian when `IsLibrarian` is set on their row
+- **Librarian area** for managing books, members, loans, and overdue reports. A librarian opens it by scanning their membership card, or a book copy assigned to them, at the kiosk scan field. A member is a librarian when `IsLibrarian` is set on their row. An ordinary book, or a card that is not a librarian, does not open it
 - **Overdue reminders** by email on a nightly schedule
 - **Offline-first**: runs entirely on the Pi with a local SQLite database
 - **Nightly backups** of the database
@@ -111,6 +111,7 @@ erDiagram
         TEXT RfidTagId UK
         TEXT Status
         TEXT AddedAt
+        INTEGER LibrarianMemberId FK
     }
     LOANS {
         INTEGER Id PK
@@ -157,7 +158,7 @@ dotnet test DIYLibrary.slnx
 dotnet run --project DIYLibrary.Web
 ```
 
-`dotnet run` applies the SQL migrations on startup. Open http://localhost:5000. In Development the database is `DIYLibrary.Web/data/library.db`, and the app seeds two members and three books. Grace Hopper (`M-1002`) is the sample librarian: open **Librarian** and scan `M-1002` to reach the librarian area.
+`dotnet run` applies the SQL migrations on startup. Open http://localhost:5000. In Development the database is `DIYLibrary.Web/data/library.db`, and the app seeds two members and four books. Grace Hopper (`M-1002`) is the sample librarian. At the kiosk scan field, scan `M-1002` or the staff token `04C0FFEE000001` and the librarian menu appears. There is no separate sign-in step.
 
 | Card | Member |
 | --- | --- |
@@ -169,8 +170,9 @@ dotnet run --project DIYLibrary.Web
 | `04A1B2C3D4E5F6` or ISBN `9780465050659` | The Design of Everyday Things |
 | `04B1C2D3E4F506` or ISBN `9780135957059` | The Pragmatic Programmer |
 | `04112233445566` or ISBN `9781680450262` | Make: Electronics |
+| `04C0FFEE000001` | Staff shelf token (Grace's librarian book; no ISBN) |
 
-Scan one or more book tags into the book bag, then scan a membership card to borrow them. With an empty bag, a card shows that member's loans, and scanning a book they already have returns it. The session, including the bag, logs out after 30 seconds without input. Librarian tools are at http://localhost:5000/Admin.
+Scan one or more book tags into the book bag, then scan a membership card to borrow them. With an empty bag, a card shows that member's loans, and scanning a book they already have returns it. The session, including the bag and the librarian menu, logs out after 30 seconds without input. A librarian card or an assigned book at that same scan field opens the librarian menu. Librarian tools are also at http://localhost:5000/Dashboard, which sends you back to the scan field until a librarian scan succeeds.
 
 Publish a self-contained build for the Pi:
 

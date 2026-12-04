@@ -13,8 +13,12 @@ public static class SampleCatalog
     public const string GraceBarcode = "M-1002";
     public const string GraceEmail = "grace@kablab.example";
 
-    /// <summary>Grace is the sample librarian. Scan M-1002 on the Librarian sign-in page.</summary>
+    /// <summary>Grace is the sample librarian. Scan M-1002 at the kiosk.</summary>
     public const string LibrarianBarcode = GraceBarcode;
+
+    /// <summary>RFID on the sample book assigned to Grace. Scanning it signs her in. It has no ISBN.</summary>
+    public const string StaffTitle = "Staff shelf token";
+    public const string StaffRfid = "04C0FFEE000001";
 
     public const string NormanTitle = "The Design of Everyday Things";
     public const string NormanAuthor = "Don Norman";
@@ -62,7 +66,7 @@ public sealed class DevelopmentSeeder
             IsActive = true,
             CreatedAt = now
         }, cancellationToken);
-        await _members.InsertAsync(new Member
+        var grace = await _members.InsertAsync(new Member
         {
             Name = SampleCatalog.GraceName,
             CardBarcode = SampleCatalog.GraceBarcode,
@@ -75,6 +79,15 @@ public sealed class DevelopmentSeeder
         await _books.InsertAsync(Book(SampleCatalog.NormanTitle, SampleCatalog.NormanAuthor, SampleCatalog.NormanIsbn, SampleCatalog.NormanRfid, now), cancellationToken);
         await _books.InsertAsync(Book(SampleCatalog.PragTitle, SampleCatalog.PragAuthor, SampleCatalog.PragIsbn, SampleCatalog.PragRfid, now), cancellationToken);
         await _books.InsertAsync(Book(SampleCatalog.MakeTitle, SampleCatalog.MakeAuthor, SampleCatalog.MakeIsbn, SampleCatalog.MakeRfid, now), cancellationToken);
+        await _books.InsertAsync(new Book
+        {
+            Title = SampleCatalog.StaffTitle,
+            RfidTagId = SampleCatalog.StaffRfid,
+            CopyNumber = 1,
+            Status = BookStatus.Available,
+            AddedAt = now,
+            LibrarianMemberId = grace.Id
+        }, cancellationToken);
 
         _logger.LogInformation("Seeded sample members and books for Development.");
     }

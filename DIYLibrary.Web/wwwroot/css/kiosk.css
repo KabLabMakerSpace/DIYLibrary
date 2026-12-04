@@ -148,3 +148,14 @@ input:focus-visible {
   height: 100%;
   display: block;
 }
+
+.librarian-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.librarian-menu .btn {
+  min-height: 64px;
+}
