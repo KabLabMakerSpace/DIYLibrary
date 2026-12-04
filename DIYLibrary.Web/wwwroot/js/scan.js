@@ -151,4 +151,49 @@
       // Visual feedback still stands if the browser blocks sound.
     }
   }
+
+  var gallery = document.querySelector("[data-book-gallery]");
+  if (gallery) {
+    var cards = Array.prototype.slice.call(gallery.querySelectorAll(".gallery-card"));
+    if (cards.length > 1) {
+      var galleryTimer = 0;
+
+      function resetGalleryTimer() {
+        window.clearInterval(galleryTimer);
+        galleryTimer = window.setInterval(function () {
+          var firstCard = cards[0];
+          var cardGap = parseFloat(window.getComputedStyle(gallery).gap) || 0;
+          var advance = firstCard.getBoundingClientRect().width + cardGap;
+          var nextLeft = gallery.scrollLeft + advance;
+
+          if (nextLeft + gallery.clientWidth >= gallery.scrollWidth - 2) {
+            nextLeft = 0;
+          }
+
+          gallery.scrollTo({ left: nextLeft, behavior: "smooth" });
+        }, 4000);
+      }
+
+      function pauseGalleryTimer() {
+        window.clearInterval(galleryTimer);
+      }
+
+      ["pointerdown", "touchstart"].forEach(function (name) {
+        gallery.addEventListener(name, pauseGalleryTimer, { passive: true });
+      });
+      ["pointerup", "pointercancel", "touchend", "touchcancel", "wheel"].forEach(function (name) {
+        gallery.addEventListener(name, resetGalleryTimer, { passive: true });
+      });
+
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) {
+          window.clearInterval(galleryTimer);
+        } else {
+          resetGalleryTimer();
+        }
+      });
+
+      resetGalleryTimer();
+    }
+  }
 })();

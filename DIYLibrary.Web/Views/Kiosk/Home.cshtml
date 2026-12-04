@@ -25,15 +25,21 @@
     else
     {
         <p class="fs-5">These copies are available. Tap Start, then scan the book. A cover does not check that book out.</p>
-        <div class="cover-grid text-start">
-            @foreach (var book in Model.Books)
-            {
-                <div>
-                    <img src="@Url.Action("Cover", "Kiosk", new { id = book.Id })" alt="@book.Title" />
-                    <p class="fw-bold mb-0 mt-2">@book.Title</p>
-                    <p class="mb-0">@(book.Author ?? "")</p>
-                </div>
-            }
-        </div>
     }
+
+    <div class="cover-grid text-start" data-book-gallery>
+        @foreach (var book in Model.Books)
+        {
+            <div class="gallery-card">
+                <img src="@Url.Action("Cover", "Kiosk", new { id = book.Id })" alt="@book.Title" />
+                <p class="fw-bold mb-0 mt-2">@book.Title</p>
+                <p class="mb-0">@(book.Author ?? "")</p>
+            </div>
+        }
+        <div class="gallery-card">
+            @Html.Raw(RepoQr.Markup)
+            <p class="fw-bold mb-0 mt-2">KabLabMakerSpace/DIYLibrary</p>
+            <p class="mb-0">Scan to visit the repository</p>
+        </div>
+    </div>
 </div>
