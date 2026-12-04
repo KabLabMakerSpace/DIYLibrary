@@ -30,19 +30,19 @@
     {
         <div class="text-center d-flex flex-column align-items-center justify-content-center py-3">
             <i class="bi bi-upc-scan text-success kiosk-icon" aria-hidden="true"></i>
-            <h1 class="pulse-text display-3 fw-bold m-4">Scan a book</h1>
+            <h1 class="display-3 fw-bold m-4">Scan a book</h1>
             <p class="fs-4 mb-2">Each book goes into your book bag.</p>
             <p class="fs-5">When you are done, scan your membership card to check them out.</p>
         </div>
     }
     else if (hasBag)
     {
-        <h1 class="pulse-text display-4 fw-bold mb-3">Scan your card</h1>
+        <h1 class="display-4 fw-bold mb-3">Scan your card</h1>
         <p class="fs-4">Your book bag is ready. Scan your membership card to borrow these books.</p>
     }
     else
     {
-        <h1 class="pulse-text display-5 fw-bold mb-3">Hello, @Model.Member!.Name</h1>
+        <h1 class="display-5 fw-bold mb-3">Hello, @Model.Member!.Name</h1>
     }
 
     @if (!string.IsNullOrEmpty(Model.FlashMessage))

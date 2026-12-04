@@ -1,4 +1,4 @@
-/* Adapted from DIYVendingMachine develop: washed Bootstrap primary, pulse headline, large touch buttons. */
+/* Adapted from DIYVendingMachine develop: washed Bootstrap primary, large touch buttons. */
 
 html {
   touch-action: manipulation;
@@ -31,35 +31,6 @@ body.kiosk {
 .kiosk-icon {
   font-size: 6rem;
   line-height: 1;
-}
-
-.pulse-text {
-  animation-name: pulse;
-  animation-duration: 2s;
-  animation-iteration-count: infinite;
-}
-
-@keyframes pulse {
-  0% {
-    opacity: 1;
-    transform: scale(1);
-  }
-
-  50% {
-    opacity: 0.5;
-    transform: scale(1.1);
-  }
-
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pulse-text {
-    animation: none;
-  }
 }
 
 .kiosk-dock {
@@ -126,7 +97,7 @@ input:focus-visible {
     font-size: 4rem;
   }
 
-  .pulse-text.display-3 {
+  .display-3 {
     font-size: 2.4rem;
   }
 
