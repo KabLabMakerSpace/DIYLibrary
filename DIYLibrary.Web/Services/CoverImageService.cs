@@ -131,8 +131,8 @@ public sealed class CoverImageService : ICoverImageService
             yield return book.CoverUrl!;
         }
 
-        var isbn = new string((book.Isbn ?? "").Where(char.IsAsciiDigit).ToArray());
-        if (isbn.Length is 10 or 13)
+        var isbn = IsbnCodes.Compact(book.Isbn);
+        if (IsbnCodes.IsValidIsbn10(isbn) || IsbnCodes.IsValidIsbn13(isbn))
         {
             var openLibrary = $"https://covers.openlibrary.org/b/isbn/{isbn}-L.jpg";
             if (CoverUrlPolicy.IsAllowedHttps(openLibrary, _allowedHosts)
@@ -145,8 +145,8 @@ public sealed class CoverImageService : ICoverImageService
 
     private string CachePath(Book book)
     {
-        var isbn = new string((book.Isbn ?? "").Where(char.IsAsciiDigit).ToArray());
-        var name = isbn.Length > 0 ? isbn : $"book-{book.Id}";
+        var isbn = IsbnCodes.Compact(book.Isbn);
+        var name = IsbnCodes.IsValidIsbn10(isbn) || IsbnCodes.IsValidIsbn13(isbn) ? isbn : $"book-{book.Id}";
         foreach (var invalid in Path.GetInvalidFileNameChars())
         {
             name = name.Replace(invalid, '-');

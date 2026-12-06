@@ -53,6 +53,20 @@ public sealed class BookForm
     public int CopyNumber { get; set; } = 1;
 }
 
+public sealed class BookBarcodeForm
+{
+    public long Id { get; set; }
+    public string Title { get; set; } = "";
+    public string? Author { get; set; }
+    public int CopyNumber { get; set; }
+    public string Status { get; set; } = "";
+
+    [Required(ErrorMessage = "A barcode is required so this copy can be scanned.")]
+    [StringLength(64)]
+    [Display(Name = "Barcode")]
+    public string Isbn { get; set; } = "";
+}
+
 public sealed class IsbnImportForm
 {
     [Required(ErrorMessage = "Enter an ISBN.")]

@@ -230,6 +230,61 @@ public sealed class BooksController : Controller
             CoverUrl = imported.CoverUrl
         });
     }
+
+    [HttpGet]
+    public async Task<IActionResult> Edit(long id, CancellationToken cancellationToken)
+    {
+        var book = await _books.GetByIdAsync(id, cancellationToken);
+        return book is null ? NotFound() : View(BarcodeForm(book));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(long id, BookBarcodeForm form, CancellationToken cancellationToken)
+    {
+        var book = await _books.GetByIdAsync(id, cancellationToken);
+        if (book is null)
+        {
+            return NotFound();
+        }
+
+        var barcode = form.Isbn?.Trim() ?? "";
+        if (barcode.Length == 0)
+        {
+            ModelState.AddModelError(nameof(form.Isbn), "A barcode is required so this copy can be scanned.");
+        }
+
+        if (!ModelState.IsValid)
+        {
+            form.Id = book.Id;
+            form.Title = book.Title;
+            form.Author = book.Author;
+            form.CopyNumber = book.CopyNumber;
+            form.Status = book.Status;
+            return View(form);
+        }
+        await _books.UpdateIsbnAsync(book.Id, barcode, cancellationToken);
+        await _events.AddAsync(
+            LibraryEventType.BookUpdated,
+            null,
+            book.Id,
+            $"Barcode for \"{book.Title}\" is now {barcode}.",
+            _time.GetUtcNow(),
+            cancellationToken);
+        TempData["Flash"] = $"Saved the barcode for {book.Title}.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    private static BookBarcodeForm BarcodeForm(Book book) =>
+        new()
+        {
+            Id = book.Id,
+            Title = book.Title,
+            Author = book.Author,
+            CopyNumber = book.CopyNumber,
+            Status = book.Status,
+            Isbn = book.Isbn ?? ""
+        };
 }
 
 [Authorize]

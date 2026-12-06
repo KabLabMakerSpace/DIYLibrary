@@ -49,6 +49,26 @@ public sealed class LoanServiceTests
     }
 
     [Fact]
+    public async Task Isbn10_ending_in_x_matches_its_isbn13_without_hyphens()
+    {
+        using var library = new TestLibrary();
+        var member = await library.AddMemberAsync("Ada Lovelace", "M-1001");
+        var storedAs10 = await library.AddBookAsync("Catch-22", "0-8044-2957-X");
+        var storedAs13 = await library.AddBookAsync("The Design of Everyday Things", "9780465050659");
+
+        var borrowed = await library.Loans.ToggleAsync(member.Id, "080442957x");
+        var byIsbn13 = await library.Loans.ToggleAsync(member.Id, "9780804429573");
+        var byIsbn10 = await library.Loans.ToggleAsync(member.Id, "0-465-05065-4");
+
+        Assert.Equal(LoanAction.Borrowed, borrowed.Action);
+        Assert.Equal(storedAs10.Id, borrowed.Book!.Id);
+        Assert.Equal(LoanAction.Returned, byIsbn13.Action);
+        Assert.Equal(storedAs10.Id, byIsbn13.Book!.Id);
+        Assert.Equal(LoanAction.Borrowed, byIsbn10.Action);
+        Assert.Equal(storedAs13.Id, byIsbn10.Book!.Id);
+    }
+
+    [Fact]
     public async Task Second_member_cannot_take_an_open_loan()
     {
         using var library = new TestLibrary();

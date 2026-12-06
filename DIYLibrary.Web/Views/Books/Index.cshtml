@@ -17,9 +17,10 @@
             <tr>
                 <th>Title</th>
                 <th>Author</th>
-                <th>ISBN</th>
+                <th>Barcode</th>
                 <th>Copy</th>
                 <th>Status</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
@@ -28,9 +29,10 @@
                 <tr>
                     <td>@book.Title</td>
                     <td>@book.Author</td>
-                    <td>@book.Isbn</td>
+                    <td><code>@book.Isbn</code></td>
                     <td>@book.CopyNumber</td>
                     <td>@book.Status</td>
+                    <td><a class="btn btn-outline-primary rounded-3 fw-bold" asp-action="Edit" asp-route-id="@book.Id">Edit barcode</a></td>
                 </tr>
             }
         </tbody>

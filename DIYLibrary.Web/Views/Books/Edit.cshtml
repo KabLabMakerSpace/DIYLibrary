@@ -1,0 +1,22 @@
+@model BookBarcodeForm
+@{
+    ViewData["Title"] = "Edit barcode";
+}
+
+<h1 class="mb-3">Edit barcode</h1>
+<p class="fs-4 mb-1">@Model.Title</p>
+<p class="mb-1">@(string.IsNullOrWhiteSpace(Model.Author) ? "Unknown author" : Model.Author)</p>
+<p class="mb-4">Copy @Model.CopyNumber · @Model.Status</p>
+
+<form method="post" asp-action="Edit" asp-route-id="@Model.Id">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+    <div class="mb-3">
+        <label class="form-label" asp-for="Isbn"></label>
+        <input class="form-control" asp-for="Isbn" autocomplete="off" />
+        <p class="form-text">ISBN-10 or ISBN-13, with or without hyphens. An ISBN-10 may end in X. Scanning this code checks the copy out or returns an open loan.</p>
+        <span class="text-danger" asp-validation-for="Isbn"></span>
+    </div>
+    <button class="btn btn-warning rounded-3 fw-bold border border-white border-2" type="submit">Save barcode</button>
+    <a class="btn btn-link" asp-action="Index">Cancel</a>
+</form>

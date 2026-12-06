@@ -1,4 +1,6 @@
+using DIYLibrary.Tests.Support;
 using DIYLibrary.Web.Data;
+using DIYLibrary.Web.Models;
 using DIYLibrary.Web.Services;
 using Dapper;
 using Microsoft.Extensions.FileProviders;
@@ -77,6 +79,71 @@ public sealed class MigrationTests
         }
     }
 
+    [Fact]
+    public async Task Rfid_only_copy_gets_a_barcode_and_its_open_loan_can_be_returned()
+    {
+        var root = Directory.CreateTempSubdirectory("diylibrary-backfill-").FullName;
+        try
+        {
+            var options = Options.Create(new LibraryOptions
+            {
+                DatabasePath = Path.Combine(root, "library.db"),
+                LoanDays = 14
+            });
+            var db = new DbConnectionFactory(options, new TestHostEnvironment(root));
+            await ApplyScriptsBeforeRfidDropAsync(db);
+
+            await using (var connection = await db.OpenAsync())
+            {
+                await connection.ExecuteAsync(
+                    """
+                    INSERT INTO Members (Name, BadgeBarcode, IsActive, IsLibrarian, CreatedAt)
+                    VALUES ('Ada Lovelace', 'M-1001', 1, 0, '2026-01-01T00:00:00+00:00');
+                    INSERT INTO Books (Isbn, Title, CopyNumber, RfidTagId, Status, AddedAt)
+                    VALUES ('9780465050659', 'Kept', 1, '04KEEP00000001', 'Available', '2026-01-01T00:00:00+00:00');
+                    INSERT INTO Books (Isbn, Title, CopyNumber, RfidTagId, Status, AddedAt)
+                    VALUES (NULL, 'Tag only', 1, '04TAGONLY000001', 'OnLoan', '2026-01-01T00:00:00+00:00');
+                    INSERT INTO Loans (BookId, MemberId, CheckedOutAt, DueAt)
+                    VALUES (2, 1, '2026-01-01T00:00:00+00:00', '2026-01-15T00:00:00+00:00');
+                    """);
+            }
+
+            await new MigrationRunner(db, NullLogger<MigrationRunner>.Instance).ApplyAsync();
+
+            var books = new BookRepository(db);
+            var kept = await books.GetByIdAsync(1);
+            var tagOnly = await books.GetByIdAsync(2);
+            Assert.Equal("9780465050659", kept!.Isbn);
+            Assert.Equal("B-2", tagOnly!.Isbn);
+            Assert.Equal("Tag only", tagOnly.Title);
+
+            var clock = new FixedTimeProvider(new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero));
+            var loans = new LoanService(
+                options,
+                clock,
+                new MemberRepository(db),
+                books,
+                new LoanRepository(db),
+                new EventRepository(db),
+                NullLogger<LoanService>.Instance);
+            var returned = await loans.ToggleAsync(1, "b-2");
+
+            Assert.Equal(LoanAction.Returned, returned.Action);
+            Assert.Equal(tagOnly.Id, returned.Book!.Id);
+            Assert.Null(await new LoanRepository(db).GetOpenByBookIdAsync(tagOnly.Id));
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(root, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
     private static async Task ApplyScriptsBeforeRfidDropAsync(IDbConnectionFactory db)
     {
         var assembly = typeof(MigrationRunner).Assembly;
@@ -84,7 +151,7 @@ public sealed class MigrationTests
         var scripts = assembly.GetManifestResourceNames()
             .Where(name => name.Contains(marker, StringComparison.Ordinal) && name.EndsWith(".sql", StringComparison.OrdinalIgnoreCase))
             .Select(name => (Resource: name, Script: name[(name.LastIndexOf(marker, StringComparison.Ordinal) + marker.Length)..]))
-            .Where(pair => !string.Equals(pair.Script, "005_DropRfid.sql", StringComparison.Ordinal))
+            .Where(pair => string.Compare(pair.Script, "005_DropRfid.sql", StringComparison.Ordinal) < 0)
             .OrderBy(pair => pair.Script, StringComparer.Ordinal)
             .ToList();
 

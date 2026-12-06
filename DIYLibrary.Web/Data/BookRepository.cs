@@ -1,4 +1,5 @@
 using DIYLibrary.Web.Models;
+using DIYLibrary.Web.Services;
 using Dapper;
 
 namespace DIYLibrary.Web.Data;
@@ -10,6 +11,7 @@ public interface IBookRepository
     Task<IReadOnlyList<Book>> FindAllByScanCodeAsync(string code, CancellationToken cancellationToken = default);
     Task<int> CountAsync(CancellationToken cancellationToken = default);
     Task<Book> InsertAsync(Book book, CancellationToken cancellationToken = default);
+    Task UpdateIsbnAsync(long id, string isbn, CancellationToken cancellationToken = default);
 }
 
 public sealed class BookRepository : IBookRepository
@@ -39,20 +41,32 @@ public sealed class BookRepository : IBookRepository
 
     public async Task<IReadOnlyList<Book>> FindAllByScanCodeAsync(string code, CancellationToken cancellationToken = default)
     {
-        var trimmed = code.Trim();
-        var digits = new string(trimmed.Where(char.IsAsciiDigit).ToArray());
-        var isbnDigits = digits.Length is 10 or 13 ? digits : "";
+        var exact = (code ?? "").Trim().ToUpperInvariant();
+        var isbnKeys = IsbnCodes.EquivalentIsbns(code);
+        if (exact.Length == 0 && isbnKeys.Count == 0)
+        {
+            return [];
+        }
+
+        var sql = isbnKeys.Count == 0
+            ? $"""
+              SELECT {Columns}
+              FROM Books
+              WHERE UPPER(TRIM(IFNULL(Isbn, ''))) = @exact
+              ORDER BY CopyNumber, Id
+              """
+            : $"""
+              SELECT {Columns}
+              FROM Books
+              WHERE UPPER(TRIM(IFNULL(Isbn, ''))) = @exact
+                 OR UPPER(REPLACE(REPLACE(TRIM(IFNULL(Isbn, '')), '-', ''), ' ', '')) IN @isbnKeys
+              ORDER BY CopyNumber, Id
+              """;
 
         await using var connection = await _db.OpenAsync(cancellationToken);
         var rows = await connection.QueryAsync<Book>(new CommandDefinition(
-            $"""
-            SELECT {Columns}
-            FROM Books
-            WHERE Isbn = @trimmed
-               OR (@isbnDigits <> '' AND REPLACE(REPLACE(IFNULL(Isbn, ''), '-', ''), ' ', '') = @isbnDigits)
-            ORDER BY CopyNumber, Id
-            """,
-            new { trimmed, isbnDigits },
+            sql,
+            new { exact, isbnKeys },
             cancellationToken: cancellationToken));
         return rows.ToList();
     }
@@ -85,6 +99,15 @@ public sealed class BookRepository : IBookRepository
             book,
             cancellationToken: cancellationToken));
         return book;
+    }
+
+    public async Task UpdateIsbnAsync(long id, string isbn, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE Books SET Isbn = @isbn WHERE Id = @id",
+            new { id, isbn = isbn.Trim() },
+            cancellationToken: cancellationToken));
     }
 
     private static string? BlankToNull(string? value)

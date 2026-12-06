@@ -194,7 +194,7 @@ erDiagram
 ### Key SQL constraints
 
 - `Members.CardBarcode` is unique. The app stores it uppercased, so `m-1001` and `M-1001` are the same card.
-- `Books.Isbn` is the barcode the kiosk matches. Hyphens and spaces are ignored when the digits are an ISBN-10 or ISBN-13. Several copies may share one ISBN. A blank ISBN is stored as NULL, and that copy cannot be scanned until a barcode is recorded.
+- `Books.Isbn` is the barcode the kiosk matches. Hyphens and spaces are ignored. An ISBN-10 check digit of `X` matches in either case, and a valid ISBN-10 matches its ISBN-13 (the `978` form). Several copies may share one ISBN. Migration `006_BackfillScanCodes.sql` gives a copy with no barcode the internal code `B-` plus its id, so an open loan on that copy can still be returned. A librarian can replace that code from the book list.
 - `Books.Status` is `Available` or `OnLoan`.
 - `Loans.BookId` and `Loans.MemberId` are foreign keys. `PRAGMA foreign_keys = ON` is set on every connection.
 - A book has at most one open loan. That is a partial unique index, not an application convention:
@@ -311,7 +311,7 @@ The same barcode posted again within 400ms is ignored. That absorbs the extra En
 - Keys that land outside the field are buffered. If they arrive faster than 50ms apart and end in Enter, the script puts that buffer in the field and submits it. That is the keyboard-wedge path when focus has slipped.
 - Scanners should be programmed with an Enter suffix and no prefix. The kiosk trims the code and uppercases it.
 
-Card versus book is a prefix check, not a hidden mode. `M-` followed by more characters is a membership badge. Anything else is a book barcode. ISBNs may contain hyphens; lookup compares the digits when there are 10 or 13 of them. When one ISBN matches several copies, the kiosk returns the copy this member already has out, or otherwise adds the available copy with the lowest copy number.
+Card versus book is a prefix check, not a hidden mode. `M-` followed by more characters is a membership badge. Anything else is a book barcode. ISBNs may contain hyphens or spaces. Lookup keeps a final `X`, ignores its case, and treats a valid ISBN-10 and its ISBN-13 as the same code. When one ISBN matches several copies, the kiosk returns the copy this member already has out, or otherwise adds the available copy with the lowest copy number.
 
 ## Admin features
 
@@ -320,7 +320,7 @@ Card versus book is a prefix check, not a hidden mode. `M-` followed by more cha
 - Sign-in is a scan at the kiosk, not a separate form. It succeeds for an active member with `IsLibrarian` set. A book barcode does not sign anyone in. Failures are logged without the card number. After 5 unrecognized membership cards from the same client address, card scans are locked, and each further failure doubles the wait, from 30 seconds up to 15 minutes. Book scans keep working during that wait. A successful librarian scan clears the count. `POST /Account/Login` still accepts a librarian card and uses the same lockout, for a posted card; the kiosk does not send people there first.
 - The admin cookie carries the member id. Every request rechecks that the member is still active and still a librarian, so removing the flag or deactivating the member ends their session.
 - The overview counts members, books, open loans, and overdue loans, and lists recent audit events.
-- Librarians can add a book (title, author, ISBN, copy number, cover URL) and add a member, optionally as a librarian. Member barcodes must start with `M-`.
+- Librarians can add a book (title, author, ISBN, copy number, cover URL), edit a copy's barcode, and add a member, optionally as a librarian. Member barcodes must start with `M-`.
 - Librarians can deactivate or reactivate a member, and make a member a librarian or remove the flag. Deactivate is the way to retire a card; rows are not deleted, so loan history stays intact. The last active librarian cannot be deactivated or lose the flag.
 - The loans page lists every open loan and can mark one returned when a barcode will not scan.
 - ISBN lookup on the add-book form calls `OpenLibraryClient`. Today that client is a stub and the page says to type the title by hand.
