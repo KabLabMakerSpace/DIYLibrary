@@ -156,9 +156,13 @@ input:focus-visible {
   display: block;
 }
 
-.gallery-card:last-child p {
+ .gallery-card:last-child p {
   font-size: 0.65rem;
   line-height: 1.2;
+}
+
+.gallery-card:last-child .repo-card-app-caption {
+  font-size: 0.9rem;
 }
 
 .librarian-menu {
