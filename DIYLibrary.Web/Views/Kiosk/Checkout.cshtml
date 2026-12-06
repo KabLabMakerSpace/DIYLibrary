@@ -9,7 +9,7 @@
         : signedIn
             ? "Scan a book to return it"
             : "Scan a book";
-    var placeholder = hasBag ? $"Member {badgeNameLower}, or another book" : "Book tag or ISBN";
+    var placeholder = hasBag ? $"Member {badgeNameLower}, or another book" : "Book barcode";
 }
 
 <div class="kiosk-main">
@@ -169,11 +169,11 @@
     </div>
     @if (User.Identity?.IsAuthenticated != true)
     {
-        <p class="fs-5 mt-2 mb-0">Librarians: scan your @badgeNameLower or an assigned book.</p>
+        <p class="fs-5 mt-2 mb-0">Librarians: scan your @badgeNameLower.</p>
     }
     @if (Model.PromptForLibrarian)
     {
-        <p class="fs-3 fw-bold mt-2 mb-0">Scan your librarian @badgeNameLower or assigned book to continue.</p>
+        <p class="fs-3 fw-bold mt-2 mb-0">Scan your librarian @badgeNameLower to continue.</p>
     }
 </form>
 

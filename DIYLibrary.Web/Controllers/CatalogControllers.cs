@@ -24,7 +24,7 @@ public sealed class CatalogBooksController : Controller
     {
         if (string.IsNullOrWhiteSpace(code))
         {
-            return BadRequest(new { message = "A tag or ISBN is required." });
+            return BadRequest(new { message = "A barcode is required." });
         }
 
         var matches = await _books.FindAllByScanCodeAsync(code, cancellationToken);
@@ -41,7 +41,6 @@ public sealed class CatalogBooksController : Controller
             book.Isbn,
             book.CopyNumber,
             book.Status,
-            book.RfidTagId,
             book.CoverUrl
         }));
     }

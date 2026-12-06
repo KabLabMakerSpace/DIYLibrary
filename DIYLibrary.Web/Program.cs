@@ -1,5 +1,4 @@
 using DIYLibrary.Web.Data;
-using DIYLibrary.Web.Hubs;
 using DIYLibrary.Web.Middleware;
 using DIYLibrary.Web.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -25,7 +24,6 @@ var librarySection = builder.Configuration.GetSection(LibraryOptions.SectionName
 builder.Services.Configure<LibraryOptions>(librarySection);
 
 builder.Services.AddControllersWithViews();
-builder.Services.AddSignalR();
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddSession(options =>
 {
@@ -70,7 +68,6 @@ builder.Services.AddSingleton<IOpenLibraryClient, OpenLibraryClient>();
 builder.Services.AddSingleton<ILibrarianAuthenticator, LibrarianAuthenticator>();
 builder.Services.AddSingleton<AdminLoginThrottle>();
 builder.Services.AddSingleton<DevelopmentSeeder>();
-builder.Services.AddHostedService<RfidReaderService>();
 builder.Services.AddHostedService<ReminderService>();
 builder.Services.AddHostedService<BackupService>();
 
@@ -126,7 +123,6 @@ app.MapControllerRoute(
         name: "default",
         pattern: "{controller=Kiosk}/{action=Index}/{id?}")
     .WithStaticAssets();
-app.MapHub<RfidHub>("/hubs/rfid");
 app.MapGet("/health", () => Results.Text("ok"));
 
 app.Run();

@@ -1,4 +1,4 @@
-// Captures USB keyboard-wedge bursts (barcode cards and RFID readers) that end in Enter
+// Captures USB keyboard-wedge bursts from a barcode scanner that end in Enter
 // and posts them to the kiosk. A focused field still accepts a slow, typed code.
 (function () {
   var timeoutSeconds = Number(document.body.dataset.timeoutSeconds || "0");
@@ -116,21 +116,6 @@
   document.addEventListener("pointerup", function () {
     window.setTimeout(focusScan, 0);
   });
-
-  if (window.signalR) {
-    var connection = new signalR.HubConnectionBuilder()
-      .withUrl("/hubs/rfid")
-      .withAutomaticReconnect()
-      .build();
-    connection.on("tagRead", function (tagId) {
-      if (tagId) {
-        submitCode(String(tagId));
-      }
-    });
-    connection.start().catch(function () {
-      // Keyboard wedge still works when the hub is down.
-    });
-  }
 
   var kind = document.body.dataset.flashKind;
   if (kind === "success" || kind === "error") {

@@ -14,9 +14,9 @@ public sealed class LoanServiceTests
     {
         using var library = new TestLibrary();
         var member = await library.AddMemberAsync("Ada Lovelace", "M-1001");
-        var book = await library.AddBookAsync("The Design of Everyday Things", "9780465050659", "04A1B2C3D4E5F6");
+        var book = await library.AddBookAsync("The Design of Everyday Things", "9780465050659");
 
-        var borrowed = await library.Loans.ToggleAsync(member.Id, book.RfidTagId!);
+        var borrowed = await library.Loans.ToggleAsync(member.Id, book.Isbn!);
 
         Assert.True(borrowed.Succeeded);
         Assert.Equal(LoanAction.Borrowed, borrowed.Action);
@@ -26,7 +26,7 @@ public sealed class LoanServiceTests
         Assert.NotNull(open);
         Assert.Equal(member.Id, open.MemberId);
 
-        var returned = await library.Loans.ToggleAsync(member.Id, "04a1b2c3d4e5f6");
+        var returned = await library.Loans.ToggleAsync(member.Id, "978-0-465-05065-9");
 
         Assert.Equal(LoanAction.Returned, returned.Action);
         Assert.Equal("Returned. Thank you.", returned.Message);
@@ -40,7 +40,7 @@ public sealed class LoanServiceTests
     {
         using var library = new TestLibrary();
         var member = await library.AddMemberAsync("Grace Hopper", "M-1002");
-        var book = await library.AddBookAsync("The Pragmatic Programmer", "978-0-13-595705-9", "04B1C2D3E4F506");
+        var book = await library.AddBookAsync("The Pragmatic Programmer", "978-0-13-595705-9");
 
         var borrowed = await library.Loans.ToggleAsync(member.Id, "9780135957059");
 
@@ -54,10 +54,10 @@ public sealed class LoanServiceTests
         using var library = new TestLibrary();
         var ada = await library.AddMemberAsync("Ada Lovelace", "M-1001");
         var grace = await library.AddMemberAsync("Grace Hopper", "M-1002");
-        var book = await library.AddBookAsync("Make: Electronics", "9781680450262", "04112233445566");
-        await library.Loans.ToggleAsync(ada.Id, book.RfidTagId!);
+        var book = await library.AddBookAsync("Make: Electronics", "9781680450262");
+        await library.Loans.ToggleAsync(ada.Id, book.Isbn!);
 
-        var blocked = await library.Loans.ToggleAsync(grace.Id, book.RfidTagId!);
+        var blocked = await library.Loans.ToggleAsync(grace.Id, book.Isbn!);
 
         Assert.False(blocked.Succeeded);
         Assert.Equal("This book is checked out to another member.", blocked.Message);
@@ -65,20 +65,20 @@ public sealed class LoanServiceTests
     }
 
     [Fact]
-    public async Task Unknown_tag_and_inactive_member_are_rejected()
+    public async Task Unknown_barcode_and_inactive_member_are_rejected()
     {
         using var library = new TestLibrary();
         var member = await library.AddMemberAsync("Inactive", "M-1999", active: false);
-        await library.AddBookAsync("A book", "9780000000001", "04FFFFFFFFFFFF");
+        await library.AddBookAsync("A book", "9780000000001");
 
-        var inactive = await library.Loans.ToggleAsync(member.Id, "04FFFFFFFFFFFF");
-        var missing = await library.Loans.ToggleAsync(999, "04FFFFFFFFFFFF");
+        var inactive = await library.Loans.ToggleAsync(member.Id, "9780000000001");
+        var missing = await library.Loans.ToggleAsync(999, "9780000000001");
         var active = await library.AddMemberAsync("Active", "M-1001");
-        var unknown = await library.Loans.ToggleAsync(active.Id, "04DOESNOTEXIST");
+        var unknown = await library.Loans.ToggleAsync(active.Id, "9780000000002");
 
         Assert.Equal("This membership is inactive.", inactive.Message);
         Assert.Equal("Scan your membership badge first.", missing.Message);
-        Assert.Equal("That tag or ISBN is not in the catalog.", unknown.Message);
+        Assert.Equal("That barcode is not in the catalog.", unknown.Message);
     }
 
     [Fact]
@@ -87,8 +87,8 @@ public sealed class LoanServiceTests
         using var library = new TestLibrary();
         var ada = await library.AddMemberAsync("Ada Lovelace", "M-1001");
         var grace = await library.AddMemberAsync("Grace Hopper", "M-1002");
-        var first = await library.AddBookAsync("Shared title", "9781111111111", "04AAAA00000001", copy: 1);
-        var second = await library.AddBookAsync("Shared title", "9781111111111", "04AAAA00000002", copy: 2);
+        var first = await library.AddBookAsync("Shared title", "9781111111111", copy: 1);
+        var second = await library.AddBookAsync("Shared title", "9781111111111", copy: 2);
 
         var adaBorrow = await library.Loans.ToggleAsync(ada.Id, "9781111111111");
         var graceBorrow = await library.Loans.ToggleAsync(grace.Id, "9781111111111");
@@ -107,8 +107,8 @@ public sealed class LoanServiceTests
     {
         using var library = new TestLibrary();
         var member = await library.AddMemberAsync("Ada Lovelace", "M-1001");
-        var book = await library.AddBookAsync("Undo me", null, "04UNDO00000001");
-        var borrowed = await library.Loans.ToggleAsync(member.Id, book.RfidTagId!);
+        var book = await library.AddBookAsync("Undo me", "9780000000091");
+        var borrowed = await library.Loans.ToggleAsync(member.Id, book.Isbn!);
 
         var undone = await library.Loans.UndoAsync(member.Id, KioskUndoAction.Borrow, borrowed.Loan!.Id);
 
@@ -116,8 +116,8 @@ public sealed class LoanServiceTests
         Assert.Null(await library.LoanRepository.GetByIdAsync(borrowed.Loan.Id));
         Assert.Equal(BookStatus.Available, (await library.Books.GetByIdAsync(book.Id))!.Status);
 
-        var again = await library.Loans.ToggleAsync(member.Id, book.RfidTagId!);
-        var returned = await library.Loans.ToggleAsync(member.Id, book.RfidTagId!);
+        var again = await library.Loans.ToggleAsync(member.Id, book.Isbn!);
+        var returned = await library.Loans.ToggleAsync(member.Id, book.Isbn!);
         var restored = await library.Loans.UndoAsync(member.Id, KioskUndoAction.Return, returned.Loan!.Id);
 
         Assert.True(restored.Succeeded);
@@ -130,10 +130,10 @@ public sealed class LoanServiceTests
         using var library = new TestLibrary();
         var ada = await library.AddMemberAsync("Ada Lovelace", "M-1001");
         var grace = await library.AddMemberAsync("Grace Hopper", "M-1002");
-        var first = await library.AddBookAsync("One", null, "04BAG000000001");
-        var second = await library.AddBookAsync("Two", null, "04BAG000000002");
-        var taken = await library.AddBookAsync("Taken", null, "04BAG000000003");
-        await library.Loans.ToggleAsync(grace.Id, taken.RfidTagId!);
+        var first = await library.AddBookAsync("One");
+        var second = await library.AddBookAsync("Two");
+        var taken = await library.AddBookAsync("Taken", "9780000000093");
+        await library.Loans.ToggleAsync(grace.Id, taken.Isbn!);
 
         var result = await library.Loans.CheckoutBagAsync(ada.Id, [first.Id, second.Id, taken.Id]);
 
@@ -158,8 +158,8 @@ public sealed class LoanServiceTests
     {
         using var library = new TestLibrary();
         var member = await library.AddMemberAsync("Ada Lovelace", "M-1001");
-        var first = await library.AddBookAsync("One", null, "04PART00000001");
-        var second = await library.AddBookAsync("Two", null, "04PART00000002");
+        var first = await library.AddBookAsync("One");
+        var second = await library.AddBookAsync("Two");
         var borrowed = await library.Loans.CheckoutBagAsync(member.Id, [first.Id, second.Id]);
         var kept = borrowed.Borrowed.Single(item => item.Book!.Id == second.Id).Loan!.Id;
 
@@ -185,8 +185,8 @@ public sealed class LoanServiceTests
     {
         using var library = new TestLibrary();
         var member = await library.AddMemberAsync("Ada Lovelace", "M-1001");
-        var book = await library.AddBookAsync("Desk copy", null, "04DESK00000001");
-        var borrowed = await library.Loans.ToggleAsync(member.Id, book.RfidTagId!);
+        var book = await library.AddBookAsync("Desk copy", "9780000000094");
+        var borrowed = await library.Loans.ToggleAsync(member.Id, book.Isbn!);
 
         var forced = await library.Loans.ForceReturnAsync(borrowed.Loan!.Id);
 
@@ -199,7 +199,7 @@ public sealed class LoanServiceTests
     {
         using var library = new TestLibrary();
         var member = await library.AddMemberAsync("Ada Lovelace", "M-1001");
-        var book = await library.AddBookAsync("Only once", null, "04ONCE00000001");
+        var book = await library.AddBookAsync("Only once");
         var when = library.Clock.GetUtcNow().ToString("O", CultureInfo.InvariantCulture);
 
         await using var connection = await library.Db.OpenAsync();

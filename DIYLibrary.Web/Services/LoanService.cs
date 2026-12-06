@@ -76,8 +76,8 @@ public sealed class LoanService : ILoanService
         var matches = await _books.FindAllByScanCodeAsync(normalized, cancellationToken);
         if (matches.Count == 0)
         {
-            await _events.AddAsync(LibraryEventType.ScanRejected, member.Id, null, "Unknown tag or ISBN.", _time.GetUtcNow(), cancellationToken);
-            return LoanResult.Fail("That tag or ISBN is not in the catalog.");
+            await _events.AddAsync(LibraryEventType.ScanRejected, member.Id, null, "Unknown barcode.", _time.GetUtcNow(), cancellationToken);
+            return LoanResult.Fail("That barcode is not in the catalog.");
         }
 
         var mine = await _loans.ListOpenByMemberAsync(member.Id, cancellationToken);

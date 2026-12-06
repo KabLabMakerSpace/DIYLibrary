@@ -1,54 +1,8 @@
 using DIYLibrary.Web.Data;
-using DIYLibrary.Web.Hubs;
 using DIYLibrary.Web.Models;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Options;
 
 namespace DIYLibrary.Web.Services;
-
-public sealed class RfidReaderService : BackgroundService
-{
-    private readonly LibraryOptions _options;
-    private readonly IHubContext<RfidHub> _hub;
-    private readonly ILogger<RfidReaderService> _logger;
-
-    public RfidReaderService(IOptions<LibraryOptions> options, IHubContext<RfidHub> hub, ILogger<RfidReaderService> logger)
-    {
-        _options = options.Value;
-        _hub = hub;
-        _logger = logger;
-    }
-
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!Enum.TryParse<RfidMode>(_options.RfidMode, ignoreCase: true, out var mode))
-        {
-            _logger.LogError("RFID reader not started. Unknown mode {Mode}.", _options.RfidMode);
-            return;
-        }
-
-        if (mode == RfidMode.Keyboard)
-        {
-            _logger.LogInformation("RFID mode is Keyboard. Tag reads arrive as keyboard wedges; GPIO polling is off.");
-            return;
-        }
-
-        // GPIO readers (Mfrc522 and Pn532) are not implemented. Keyboard mode is the working path.
-        _ = _hub;
-        _logger.LogWarning(
-            "RFID mode {Mode} is not implemented. The kiosk is not reading GPIO tags. Use Keyboard mode with a USB keyboard-emulation reader.",
-            mode);
-
-        try
-        {
-            await Task.Delay(Timeout.Infinite, stoppingToken);
-        }
-        catch (OperationCanceledException)
-        {
-            // Host is stopping.
-        }
-    }
-}
 
 public sealed class ReminderService : BackgroundService
 {
@@ -193,30 +147,17 @@ public sealed class OpenLibraryClient : IOpenLibraryClient
 public interface ILibrarianAuthenticator
 {
     Task<Member?> FindLibrarianAsync(string cardBarcode, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Resolves a kiosk scan to an active librarian.
-    /// A membership badge matches <see cref="FindLibrarianAsync"/>.
-    /// A book matches only when its RFID tag is assigned to an active librarian.
-    /// An ISBN never matches, and a book that is merely on loan does not match.
-    /// </summary>
-    Task<Member?> FindLibrarianByScanAsync(string code, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
 /// A librarian is an active member whose IsLibrarian flag is set.
-/// They sign in by scanning their own badge, or a book copy assigned to them, at the kiosk.
+/// They sign in by scanning their own membership badge at the kiosk.
 /// </summary>
 public sealed class LibrarianAuthenticator : ILibrarianAuthenticator
 {
     private readonly IMemberRepository _members;
-    private readonly IBookRepository _books;
 
-    public LibrarianAuthenticator(IMemberRepository members, IBookRepository books)
-    {
-        _members = members;
-        _books = books;
-    }
+    public LibrarianAuthenticator(IMemberRepository members) => _members = members;
 
     public async Task<Member?> FindLibrarianAsync(string badgeBarcode, CancellationToken cancellationToken = default)
     {
@@ -227,24 +168,6 @@ public sealed class LibrarianAuthenticator : ILibrarianAuthenticator
         }
 
         var member = await _members.GetByBadgeAsync(code, cancellationToken);
-        return member is { IsActive: true, IsLibrarian: true } ? member : null;
-    }
-
-    public async Task<Member?> FindLibrarianByScanAsync(string code, CancellationToken cancellationToken = default)
-    {
-        var normalized = ScanCodes.Normalize(code);
-        if (ScanCodes.IsMemberBadge(normalized))
-        {
-            return await FindLibrarianAsync(normalized, cancellationToken);
-        }
-
-        var book = await _books.FindLibrarianCredentialByRfidAsync(normalized, cancellationToken);
-        if (book?.LibrarianMemberId is not long memberId)
-        {
-            return null;
-        }
-
-        var member = await _members.GetByIdAsync(memberId, cancellationToken);
         return member is { IsActive: true, IsLibrarian: true } ? member : null;
     }
 }

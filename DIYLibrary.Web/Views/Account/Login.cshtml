@@ -21,7 +21,7 @@
             <i class="bi bi-person-badge-fill text-warning" style="font-size: 5rem;" aria-hidden="true"></i>
             <h1 class="display-4 fw-bold my-4">Librarian</h1>
         </div>
-        <p class="fs-5 text-center">The usual way in is the kiosk scanner: scan your membership @badgeNameLower, or a book assigned to you. This form is the same @badgeNameLower check if the scanner posts here. Only an active member marked as a librarian can open this area.</p>
+        <p class="fs-5 text-center">The usual way in is the kiosk scanner: scan your membership @badgeNameLower. This form is the same @badgeNameLower check if the scanner posts here. Only an active member marked as a librarian can open this area.</p>
         <form method="post" asp-controller="Account" asp-action="Login" class="theme-panel p-4">
             @Html.AntiForgeryToken()
             <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />

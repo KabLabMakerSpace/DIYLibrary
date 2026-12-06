@@ -14,49 +14,18 @@ public sealed class LibrarianAccessTests
         var ada = await library.AddMemberAsync("Ada Lovelace", "M-1001");
         var grace = await library.AddMemberAsync("Grace Hopper", "M-1002", librarian: true);
         var retired = await library.AddMemberAsync("Retired Librarian", "M-1003", active: false, librarian: true);
-        var authenticator = new LibrarianAuthenticator(library.Members, library.Books);
+        var authenticator = new LibrarianAuthenticator(library.Members);
 
         Assert.Null(await authenticator.FindLibrarianAsync(ada.BadgeBarcode));
         Assert.Null(await authenticator.FindLibrarianAsync(retired.BadgeBarcode));
         Assert.Null(await authenticator.FindLibrarianAsync("M-9999"));
-        Assert.Null(await authenticator.FindLibrarianAsync("04A1B2C3D4E5F6"));
+        Assert.Null(await authenticator.FindLibrarianAsync("9780465050659"));
         Assert.Null(await authenticator.FindLibrarianAsync(""));
 
         var found = await authenticator.FindLibrarianAsync(" m-1002 ");
         Assert.NotNull(found);
         Assert.Equal(grace.Id, found.Id);
         Assert.Equal(1, await library.Members.CountActiveLibrariansAsync());
-    }
-
-    [Fact]
-    public async Task An_assigned_book_tag_signs_in_that_librarian_and_an_isbn_does_not()
-    {
-        using var library = new TestLibrary();
-        var ada = await library.AddMemberAsync("Ada Lovelace", "M-1001");
-        var grace = await library.AddMemberAsync("Grace Hopper", "M-1002", librarian: true);
-        var retired = await library.AddMemberAsync("Retired Librarian", "M-1003", active: false, librarian: true);
-        var token = await library.AddBookAsync("Staff shelf token", "9780000000001", "04C0FFEE000001");
-        var circulating = await library.AddBookAsync("The Design of Everyday Things", "9780465050659", "04A1B2C3D4E5F6");
-        var retiredBook = await library.AddBookAsync("Old token", null, "04DDEEFF001122");
-        var adaBook = await library.AddBookAsync("Ada copy", null, "04ADA000000001");
-        await library.Books.SetLibrarianMemberAsync(token.Id, grace.Id);
-        await library.Books.SetLibrarianMemberAsync(retiredBook.Id, retired.Id);
-        await library.Books.SetLibrarianMemberAsync(adaBook.Id, ada.Id);
-        var authenticator = new LibrarianAuthenticator(library.Members, library.Books);
-
-        var byTag = await authenticator.FindLibrarianByScanAsync("04c0ffee000001");
-        Assert.NotNull(byTag);
-        Assert.Equal(grace.Id, byTag.Id);
-
-        Assert.Null(await authenticator.FindLibrarianByScanAsync(token.Isbn!));
-        Assert.Null(await authenticator.FindLibrarianByScanAsync("978-0-00-000000-1"));
-        Assert.Null(await authenticator.FindLibrarianByScanAsync(circulating.RfidTagId!));
-        Assert.Null(await authenticator.FindLibrarianByScanAsync(retiredBook.RfidTagId!));
-        Assert.Null(await authenticator.FindLibrarianByScanAsync(adaBook.RfidTagId!));
-        Assert.Null(await authenticator.FindLibrarianAsync(token.RfidTagId!));
-
-        await library.Members.SetLibrarianAsync(grace.Id, false);
-        Assert.Null(await authenticator.FindLibrarianByScanAsync(token.RfidTagId!));
     }
 
     [Fact]
