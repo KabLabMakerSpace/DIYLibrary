@@ -148,7 +148,7 @@ dotnet test DIYLibrary.slnx
 dotnet run --project DIYLibrary.Web
 ```
 
-`dotnet run` applies the SQL migrations on startup. Open http://localhost:5000. In Development the database is `DIYLibrary.Web/data/library.db`, and the app seeds two members and three books. Grace Hopper (`M-1002`) is the sample librarian. At the kiosk scan field, scan `M-1002` and the librarian menu appears. There is no separate sign-in step. A book barcode does not sign a librarian in.
+`dotnet run` applies the SQL migrations on startup. Open http://localhost:5000. In Development the database is `DIYLibrary.Web/data/library.db`, and the app seeds two members and a shelf of sample books (maker, electronics, Raspberry Pi, woodworking, 3D printing, and a few general and children's titles). A database that already has some of those ISBNs only gains the missing ones. Grace Hopper (`M-1002`) is the sample librarian. At the kiosk scan field, scan `M-1002` and the librarian menu appears. There is no separate sign-in step. A book barcode does not sign a librarian in.
 
 | Card | Member |
 | --- | --- |
@@ -175,7 +175,7 @@ Copy `publish/` and `deploy/` to the Pi, then:
 sudo ./deploy/setup.sh /path/to/publish
 ```
 
-That installs `deploy/diylibrary.service` and a Chromium autostart entry that opens `http://localhost:5000` in kiosk mode. The service listens on `127.0.0.1` only, so the kiosk and the librarian sign-in page stay on the Pi and are not sent in the clear across the LAN. The kiosk footer shows a QR code for this repository. It is drawn in the app from `RepoQr.Url`; change that string and restart to regenerate it. Overdue email and Open Library import are not implemented. Details are in [docs/DESIGN.md](docs/DESIGN.md).
+That installs `deploy/diylibrary.service` and a Chromium autostart entry that opens `http://localhost:5000` in kiosk mode. The browser is launched with `--touch-events=enabled` so a finger swipe can move the cover row. The service listens on `127.0.0.1` only, so the kiosk and the librarian sign-in page stay on the Pi and are not sent in the clear across the LAN. The kiosk footer shows a QR code for this repository. It is drawn in the app from `RepoQr.Url`; change that string and restart to regenerate it. Overdue email and Open Library import are not implemented. Details are in [docs/DESIGN.md](docs/DESIGN.md).
 
 Librarians can mark other members as librarians from **Members**. To add the first librarian on a new install, run this once on the Pi (it creates the member if the card is new, or flags an existing member):
 

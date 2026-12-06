@@ -127,7 +127,7 @@ flowchart LR
 | --- | --- |
 | `KioskController` | Idle screen, card sign-in, scan posting, one-step undo, 30 second session, confirmation copy |
 | `Views/Kiosk` and `wwwroot/css/kiosk.css` | Touch layout: large type, 64px targets, a scan field that stays on screen |
-| `wwwroot/js/scan.js` | Captures barcode-scanner bursts that end in Enter, posts them, resets the idle timer, and plays a short tone |
+| `wwwroot/js/scan.js` | Captures barcode-scanner bursts that end in Enter, posts them, resets the idle timer, plays a short tone, and drags the home cover row |
 | `BooksController`, `MembersController`, `LoansController` | Librarian-only JSON lookups. They require the admin cookie. The old unauthenticated loan toggle is gone; the kiosk posts scans to `/Kiosk/Scan` |
 | Librarian menu | Shown on the kiosk after a librarian card scan. Links to the catalog, members, loans, and overview. There is no separate sign-in screen in the normal flow |
 | `LoanService` | Borrow/return toggle, copy choice when an ISBN matches several books, undo, librarian force-return |
@@ -325,7 +325,7 @@ Card versus book is a prefix check, not a hidden mode. `M-` followed by more cha
 - The loans page lists every open loan and can mark one returned when a barcode will not scan.
 - ISBN lookup on the add-book form calls `OpenLibraryClient`. Today that client is a stub and the page says to type the title by hand.
 
-In Development the seeder makes Grace Hopper (`M-1002`) a librarian. On a new install, add the first librarian from the command line (see Configuration).
+In Development the seeder makes Grace Hopper (`M-1002`) a librarian and fills the shelf with sample books. Covers are `https://covers.openlibrary.org/b/isbn/{isbn}-L.jpg`. A later startup inserts only ISBNs that are not already stored, matched on digits, so the original rows stay put. On a new install, add the first librarian from the command line (see Configuration).
 
 ## Background jobs
 
@@ -376,7 +376,7 @@ dotnet publish DIYLibrary.Web -c Release -r linux-arm64 --self-contained true -o
 3. Create `appsettings.Production.json` next to the binary from `deploy/appsettings.Production.example.json`.
 4. `sudo ./deploy/setup.sh /path/to/publish`
 
-`setup.sh` creates a system user `diylibrary`, installs `rsync` when `apt-get` is available, and copies the publish to `/opt/diylibrary` with `rsync --exclude data --exclude appsettings.Production.json`. If `rsync` is missing, the script stops instead of copying over the database or the production settings. It installs `deploy/diylibrary.service` and enables it. It also drops `deploy/diylibrary-kiosk.desktop` into the desktop user's autostart. That entry runs `deploy/kiosk-browser.sh`, which waits for `http://localhost:5000/health` and launches `chromium` or `chromium-browser` in kiosk mode. The browser is started with `--incognito` so a password-save bubble cannot cover the librarian sign-in page.
+`setup.sh` creates a system user `diylibrary`, installs `rsync` when `apt-get` is available, and copies the publish to `/opt/diylibrary` with `rsync --exclude data --exclude appsettings.Production.json`. If `rsync` is missing, the script stops instead of copying over the database or the production settings. It installs `deploy/diylibrary.service` and enables it. It also drops `deploy/diylibrary-kiosk.desktop` into the desktop user's autostart. That entry runs `deploy/kiosk-browser.sh`, which waits for `http://localhost:5000/health` and launches `chromium` or `chromium-browser` in kiosk mode. The browser is started with `--incognito` so a password-save bubble cannot cover the librarian sign-in page, and with `--touch-events=enabled` so the official touchscreen reports touches. Without that flag, Chromium on Raspberry Pi OS often turns a finger into mouse clicks, and a swipe cannot drag the cover row.
 
 The service listens on `http://127.0.0.1:5000` only. Chromium on the same Pi still opens the kiosk and the librarian sign-in page. Other machines on the LAN cannot reach admin, so librarian card numbers are not sent in the clear across the network. TLS is not configured, and the app does not redirect to HTTPS or send HSTS. `LanOnlyAdminMiddleware` remains as a second check if the bind address is ever widened: public addresses are rejected, and in Production a missing client address is rejected too.
 
