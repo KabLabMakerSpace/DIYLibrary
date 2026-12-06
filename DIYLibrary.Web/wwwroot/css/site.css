@@ -20,7 +20,6 @@ html {
 
 body.theme-app {
   --bs-bg-opacity: .5;
-  padding-right: 20px;
 }
 
 .navbar.bg-primary,
