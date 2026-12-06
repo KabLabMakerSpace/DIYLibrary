@@ -264,8 +264,13 @@
         resetGalleryTimer();
       });
 
-      gallery.parentElement.querySelectorAll("[data-gallery-direction]").forEach(function (button) {
-        button.addEventListener("click", function () {
+      document.querySelectorAll("[data-gallery-direction]").forEach(function (button) {
+        function moveGallery(event) {
+          if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+
           pauseGalleryTimer();
 
           var cardGap = parseFloat(window.getComputedStyle(gallery).gap) || 0;
@@ -273,9 +278,26 @@
           var currentCard = Math.max(0, Math.min(cards.length - 1, Math.round(gallery.scrollLeft / advance)));
           var direction = button.getAttribute("data-gallery-direction") === "next" ? 1 : -1;
           var targetCard = Math.max(0, Math.min(cards.length - 1, currentCard + direction));
+          var targetLeft = targetCard * advance;
 
-          gallery.scrollTo({ left: targetCard * advance, behavior: "smooth" });
+          if (typeof gallery.scrollTo === "function") {
+            gallery.scrollTo({ left: targetLeft, behavior: "smooth" });
+          } else {
+            gallery.scrollLeft = targetLeft;
+          }
+
+          if (Math.abs(gallery.scrollLeft - targetLeft) > 1) {
+            gallery.scrollLeft = targetLeft;
+          }
+
           resetGalleryTimer();
+        }
+
+        button.addEventListener("pointerdown", moveGallery);
+        button.addEventListener("click", function (event) {
+          if (event.detail === 0) {
+            moveGallery(event);
+          }
         });
       });
 
