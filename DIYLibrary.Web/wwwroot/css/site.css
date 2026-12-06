@@ -23,8 +23,19 @@ body.theme-app {
   padding-right: 20px;
 }
 
-.navbar.bg-primary {
+.navbar.bg-primary,
+.kiosk-navbar {
   --bs-bg-opacity: 1;
+  min-height: 64px;
+  background-color: #75a8ef !important;
+  border-bottom: 3px solid rgba(33, 37, 41, 0.35);
+}
+
+.navbar .navbar-brand,
+.kiosk-navbar .navbar-brand {
+  color: #212529;
+  font-size: 2rem;
+  font-weight: 700;
 }
 
 .box-shadow {

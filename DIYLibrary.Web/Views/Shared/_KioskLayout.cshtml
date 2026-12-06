@@ -31,6 +31,11 @@
     <form id="kiosk-logout" method="post" action="@Url.Action("Logout", "Kiosk")" hidden>
         @Html.AntiForgeryToken()
     </form>
+    <nav class="kiosk-navbar navbar fw-bolder" aria-label="Kiosk navigation">
+        <div class="container-fluid justify-content-center">
+            <span class="navbar-brand mb-0 h1">@Configuration["BrandName"]</span>
+        </div>
+    </nav>
     <div class="container kiosk-stage d-flex flex-column flex-grow-1 py-3">
         @if (librarian)
         {
