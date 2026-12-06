@@ -13,6 +13,13 @@ public static class SampleCatalog
     public const string GraceBarcode = "M-1002";
     public const string GraceEmail = "grace@kablab.example";
 
+    /// <summary>Grace is the sample librarian. Scan M-1002 at the kiosk.</summary>
+    public const string LibrarianBarcode = GraceBarcode;
+
+    /// <summary>RFID on the sample book assigned to Grace. Scanning it signs her in. It has no ISBN.</summary>
+    public const string StaffTitle = "Staff shelf token";
+    public const string StaffRfid = "04C0FFEE000001";
+
     public const string NormanTitle = "The Design of Everyday Things";
     public const string NormanAuthor = "Don Norman";
     public const string NormanIsbn = "9780465050659";
@@ -46,6 +53,7 @@ public sealed class DevelopmentSeeder
     {
         if (await _members.CountAsync(cancellationToken) > 0)
         {
+            await EnsureSampleLibrarianAsync(cancellationToken);
             return;
         }
 
@@ -58,20 +66,47 @@ public sealed class DevelopmentSeeder
             IsActive = true,
             CreatedAt = now
         }, cancellationToken);
-        await _members.InsertAsync(new Member
+        var grace = await _members.InsertAsync(new Member
         {
             Name = SampleCatalog.GraceName,
             CardBarcode = SampleCatalog.GraceBarcode,
             Email = SampleCatalog.GraceEmail,
             IsActive = true,
+            IsLibrarian = true,
             CreatedAt = now
         }, cancellationToken);
 
         await _books.InsertAsync(Book(SampleCatalog.NormanTitle, SampleCatalog.NormanAuthor, SampleCatalog.NormanIsbn, SampleCatalog.NormanRfid, now), cancellationToken);
         await _books.InsertAsync(Book(SampleCatalog.PragTitle, SampleCatalog.PragAuthor, SampleCatalog.PragIsbn, SampleCatalog.PragRfid, now), cancellationToken);
         await _books.InsertAsync(Book(SampleCatalog.MakeTitle, SampleCatalog.MakeAuthor, SampleCatalog.MakeIsbn, SampleCatalog.MakeRfid, now), cancellationToken);
+        await _books.InsertAsync(new Book
+        {
+            Title = SampleCatalog.StaffTitle,
+            RfidTagId = SampleCatalog.StaffRfid,
+            CopyNumber = 1,
+            Status = BookStatus.Available,
+            AddedAt = now,
+            LibrarianMemberId = grace.Id
+        }, cancellationToken);
 
         _logger.LogInformation("Seeded sample members and books for Development.");
+    }
+
+    // A development database seeded before librarians existed has no one who can open the admin area.
+    private async Task EnsureSampleLibrarianAsync(CancellationToken cancellationToken)
+    {
+        if (await _members.CountActiveLibrariansAsync(cancellationToken) > 0)
+        {
+            return;
+        }
+
+        var grace = await _members.GetByBarcodeAsync(SampleCatalog.GraceBarcode, cancellationToken);
+        if (grace is not null)
+        {
+            await _members.SetLibrarianAsync(grace.Id, true, cancellationToken);
+            await _members.SetActiveAsync(grace.Id, true, cancellationToken);
+            _logger.LogInformation("Made the sample member {Barcode} a librarian for Development.", SampleCatalog.GraceBarcode);
+        }
     }
 
     private static Book Book(string title, string author, string isbn, string rfid, DateTimeOffset addedAt) =>

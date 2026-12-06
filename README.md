@@ -10,7 +10,7 @@ The design is written up in [docs/DESIGN.md](docs/DESIGN.md).
 - **Barcode membership cards** (Code 128 or QR) read by a USB barcode scanner
 - **RFID-tagged books** (13.56 MHz HF stickers) read by a USB or GPIO RFID reader
 - **Automatic book import** from an ISBN scan using the Open Library API (title, author, cover)
-- **Admin area** (PIN-protected) for managing books, members, loans, and overdue reports, reachable from the kiosk or any device on the LAN
+- **Librarian area** for managing books, members, loans, and overdue reports. A librarian opens it by scanning their membership card, or a book copy assigned to them, at the kiosk scan field. A member is a librarian when `IsLibrarian` is set on their row. An ordinary book, or a card that is not a librarian, does not open it
 - **Overdue reminders** by email on a nightly schedule
 - **Offline-first**: runs entirely on the Pi with a local SQLite database
 - **Nightly backups** of the database
@@ -95,10 +95,10 @@ erDiagram
         INTEGER Id PK
         TEXT Name
         TEXT CardBarcode UK
-        TEXT PinHash
         TEXT Email
         TEXT Phone
         INTEGER IsActive
+        INTEGER IsLibrarian
         TEXT CreatedAt
     }
     BOOKS {
@@ -111,6 +111,7 @@ erDiagram
         TEXT RfidTagId UK
         TEXT Status
         TEXT AddedAt
+        INTEGER LibrarianMemberId FK
     }
     LOANS {
         INTEGER Id PK
@@ -157,26 +158,21 @@ dotnet test DIYLibrary.slnx
 dotnet run --project DIYLibrary.Web
 ```
 
-`dotnet run` applies the SQL migrations on startup. Open http://localhost:5000. In Development the database is `DIYLibrary.Web/data/library.db`, and the app seeds two members and three books. The Development staff PIN is `1234`. Every other PIN, including a Production hash, must be at least 6 digits. Production refuses a plaintext PIN.
+`dotnet run` applies the SQL migrations on startup. Open http://localhost:5000. In Development the database is `DIYLibrary.Web/data/library.db`, and the app seeds two members and four books. Grace Hopper (`M-1002`) is the sample librarian. At the kiosk scan field, scan `M-1002` or the staff token `04C0FFEE000001` and the librarian menu appears. There is no separate sign-in step.
 
 | Card | Member |
 | --- | --- |
 | M-1001 | Ada Lovelace |
-| M-1002 | Grace Hopper |
+| M-1002 | Grace Hopper (librarian) |
 
 | Scan | Book |
 | --- | --- |
 | `04A1B2C3D4E5F6` or ISBN `9780465050659` | The Design of Everyday Things |
 | `04B1C2D3E4F506` or ISBN `9780135957059` | The Pragmatic Programmer |
 | `04112233445566` or ISBN `9781680450262` | Make: Electronics |
+| `04C0FFEE000001` | Staff shelf token (Grace's librarian book; no ISBN) |
 
-Scan one or more book tags into the book bag, then scan a membership card to borrow them. With an empty bag, a card shows that member's loans, and scanning a book they already have returns it. The session, including the bag, logs out after 30 seconds without input. Staff tools are at http://localhost:5000/Admin.
-
-Create a production PIN hash of at least 6 digits (do not commit `appsettings.Production.json`):
-
-```bash
-dotnet run --project DIYLibrary.Web -- --hash-pin "your-pin"
-```
+Scan one or more book tags into the book bag, then scan a membership card to borrow them. With an empty bag, a card shows that member's loans, and scanning a book they already have returns it. The session, including the bag and the librarian menu, logs out after 30 seconds without input. A librarian card or an assigned book at that same scan field opens the librarian menu. Librarian tools are also at http://localhost:5000/Dashboard, which sends you back to the scan field until a librarian scan succeeds.
 
 Publish a self-contained build for the Pi:
 
@@ -184,13 +180,22 @@ Publish a self-contained build for the Pi:
 dotnet publish DIYLibrary.Web -c Release -r linux-arm64 --self-contained true -o publish
 ```
 
-Copy `publish/` and `deploy/` to the Pi, put the hash in `appsettings.Production.json` (see `deploy/appsettings.Production.example.json`), then:
+Copy `publish/` and `deploy/` to the Pi, then:
 
 ```bash
 sudo ./deploy/setup.sh /path/to/publish
 ```
 
-That installs `deploy/diylibrary.service` and a Chromium autostart entry that opens `http://localhost:5000` in kiosk mode. The service listens on `127.0.0.1` only, so the kiosk and the staff PIN page stay on the Pi and are not sent in the clear across the LAN. The kiosk footer shows a QR code for this repository. It is drawn in the app from `RepoQr.Url`; change that string and restart to regenerate it. Overdue email, Open Library import, and GPIO RFID are not implemented. Details are in [docs/DESIGN.md](docs/DESIGN.md).
+That installs `deploy/diylibrary.service` and a Chromium autostart entry that opens `http://localhost:5000` in kiosk mode. The service listens on `127.0.0.1` only, so the kiosk and the librarian sign-in page stay on the Pi and are not sent in the clear across the LAN. The kiosk footer shows a QR code for this repository. It is drawn in the app from `RepoQr.Url`; change that string and restart to regenerate it. Overdue email, Open Library import, and GPIO RFID are not implemented. Details are in [docs/DESIGN.md](docs/DESIGN.md).
+
+Librarians can mark other members as librarians from **Members**. To add the first librarian on a new install, run this once on the Pi (it creates the member if the card is new, or flags an existing member):
+
+```bash
+cd /opt/diylibrary
+sudo -u diylibrary ASPNETCORE_ENVIRONMENT=Production ./DIYLibrary.Web --add-librarian M-0001 "Full Name"
+```
+
+The app will not let you remove the librarian flag from, or deactivate, the last active librarian.
 
 ## Roadmap
 

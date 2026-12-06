@@ -39,7 +39,7 @@ public sealed class LanAccessTests
     [Fact]
     public async Task Public_clients_cannot_open_admin()
     {
-        var (context, called) = await InvokeAsync("8.8.8.8", Environments.Production);
+        var (context, called) = await InvokeAsync("8.8.8.8", Environments.Production, "/Dashboard");
 
         Assert.False(called());
         Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
@@ -48,7 +48,7 @@ public sealed class LanAccessTests
     [Fact]
     public async Task Production_rejects_a_missing_client_address()
     {
-        var (context, called) = await InvokeAsync(null, Environments.Production);
+        var (context, called) = await InvokeAsync(null, Environments.Production, "/Dashboard");
 
         Assert.False(called());
         Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
@@ -57,16 +57,25 @@ public sealed class LanAccessTests
     [Fact]
     public async Task Development_allows_a_missing_client_address()
     {
-        var (context, called) = await InvokeAsync(null, Environments.Development);
+        var (context, called) = await InvokeAsync(null, Environments.Development, "/Dashboard");
 
         Assert.True(called());
         Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
     }
 
-    private static async Task<(DefaultHttpContext Context, Func<bool> Called)> InvokeAsync(string? address, string environment)
+    [Fact]
+    public async Task Public_clients_cannot_open_librarian_lookups()
+    {
+        var (context, called) = await InvokeAsync("8.8.8.8", Environments.Production, "/api/books/lookup");
+
+        Assert.False(called());
+        Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
+    }
+
+    private static async Task<(DefaultHttpContext Context, Func<bool> Called)> InvokeAsync(string? address, string environment, string path)
     {
         var context = new DefaultHttpContext();
-        context.Request.Path = "/Admin/Dashboard";
+        context.Request.Path = path;
         context.Connection.RemoteIpAddress = address is null ? null : IPAddress.Parse(address);
         context.Response.Body = new MemoryStream();
         var called = false;

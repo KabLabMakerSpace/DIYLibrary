@@ -4,6 +4,8 @@ using System.Text.Json;
 using DIYLibrary.Web.Data;
 using DIYLibrary.Web.Models;
 using DIYLibrary.Web.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
@@ -22,6 +24,8 @@ public sealed class KioskController : Controller
     private readonly LibraryOptions _options;
     private readonly TimeProvider _time;
     private readonly ICoverImageService _covers;
+    private readonly ILibrarianAuthenticator _librarians;
+    private readonly AdminLoginThrottle _throttle;
     private readonly ILogger<KioskController> _logger;
 
     public KioskController(
@@ -33,6 +37,8 @@ public sealed class KioskController : Controller
         IOptions<LibraryOptions> options,
         TimeProvider time,
         ICoverImageService covers,
+        ILibrarianAuthenticator librarians,
+        AdminLoginThrottle throttle,
         ILogger<KioskController> logger)
     {
         _members = members;
@@ -43,6 +49,8 @@ public sealed class KioskController : Controller
         _options = options.Value;
         _time = time;
         _covers = covers;
+        _librarians = librarians;
+        _throttle = throttle;
         _logger = logger;
     }
 
@@ -54,12 +62,20 @@ public sealed class KioskController : Controller
         return View("Home", new KioskHomeViewModel
         {
             CatalogCount = books.Count,
-            Books = books.Where(book => book.Status == BookStatus.Available).ToList()
+            Books = books.Where(book => book.Status == BookStatus.Available && book.LibrarianMemberId is null).ToList()
         });
     }
 
     [HttpGet]
-    public Task<IActionResult> Checkout(CancellationToken cancellationToken) => RenderAsync(cancellationToken);
+    public Task<IActionResult> Checkout(string? returnUrl, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+        {
+            HttpContext.Session.SetString(KioskSession.LibrarianReturnUrl, returnUrl);
+        }
+
+        return RenderAsync(cancellationToken);
+    }
 
     [HttpGet]
     public async Task<IActionResult> Cover(long id, CancellationToken cancellationToken)
@@ -106,6 +122,22 @@ public sealed class KioskController : Controller
         if (ScanCodes.IsMemberCard(normalized))
         {
             return await FinishWithCardAsync(normalized, cancellationToken);
+        }
+
+        var librarian = await _librarians.FindLibrarianByScanAsync(normalized, cancellationToken);
+        if (librarian is not null)
+        {
+            if (LockedResult() is { } locked)
+            {
+                return locked;
+            }
+
+            await SignInLibrarianAsync(librarian, $"{librarian.Name} opened the librarian area by scanning an assigned book.", cancellationToken);
+            await _events.AddAsync(LibraryEventType.MemberLogin, librarian.Id, null, "Assigned book scanned at the kiosk.", _time.GetUtcNow(), cancellationToken);
+            HttpContext.Session.Remove(KioskSession.Undo);
+            HttpContext.Session.Remove(KioskSession.Bag);
+            SetFlash($"Hello, {librarian.Name}. Librarian tools are open.", "success");
+            return RedirectAfterLibrarianSignIn();
         }
 
         return await AddOrReturnBookAsync(normalized, cancellationToken);
@@ -163,8 +195,13 @@ public sealed class KioskController : Controller
         {
             await _events.AddAsync(LibraryEventType.KioskLogout, memberId, null, "Kiosk session ended.", _time.GetUtcNow(), cancellationToken);
         }
+        else if (LibrarianSession.MemberId(User) is long librarianId)
+        {
+            await _events.AddAsync(LibraryEventType.KioskLogout, librarianId, null, "Librarian session ended.", _time.GetUtcNow(), cancellationToken);
+        }
 
         HttpContext.Session.Clear();
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return RedirectToAction(nameof(Index));
     }
 
@@ -200,27 +237,51 @@ public sealed class KioskController : Controller
 
     private async Task<IActionResult> FinishWithCardAsync(string barcode, CancellationToken cancellationToken)
     {
+        if (LockedResult() is { } locked)
+        {
+            return locked;
+        }
+
         var member = await _members.GetByBarcodeAsync(barcode, cancellationToken);
         if (member is null)
         {
+            _throttle.RecordFailure(AdminLoginThrottle.KeyFor(HttpContext), _time.GetUtcNow());
             _logger.LogInformation("Unknown membership card scanned.");
+            await SignOutLibrarianAsync();
             SetFlash("Card not recognized. Ask a librarian to check the barcode.", "error");
             return RedirectToAction(nameof(Checkout));
         }
 
         if (!member.IsActive)
         {
+            await SignOutLibrarianAsync();
             SetFlash("This membership card is inactive.", "error");
             return RedirectToAction(nameof(Checkout));
         }
 
         var bag = GetBag();
+        if (member.IsLibrarian)
+        {
+            await SignInLibrarianAsync(member, $"{member.Name} opened the librarian area by scanning their card.", cancellationToken);
+        }
+        else
+        {
+            await SignOutLibrarianAsync();
+            ClearLibrarianReturn();
+        }
+
         HttpContext.Session.SetString(KioskSession.MemberId, member.Id.ToString(CultureInfo.InvariantCulture));
         await _events.AddAsync(LibraryEventType.MemberLogin, member.Id, null, "Card scanned at the kiosk.", _time.GetUtcNow(), cancellationToken);
 
         if (bag.Count == 0)
         {
             HttpContext.Session.Remove(KioskSession.Undo);
+            if (member.IsLibrarian)
+            {
+                SetFlash($"Hello, {member.Name}. Librarian tools are open.", "success");
+                return RedirectAfterLibrarianSignIn();
+            }
+
             SetFlash($"Hello, {member.Name}. Scan a book you have out to return it.", "success");
             return RedirectToAction(nameof(Checkout));
         }
@@ -229,6 +290,7 @@ public sealed class KioskController : Controller
         if (!checkout.Succeeded)
         {
             SetFlash(checkout.Message, "error");
+            ClearLibrarianReturn();
             return RedirectToAction(nameof(Checkout));
         }
 
@@ -238,6 +300,7 @@ public sealed class KioskController : Controller
             .ToHashSet();
         SaveBag(bag.Where(id => !borrowedIds.Contains(id)).ToList());
         ApplyCheckout(checkout);
+        ClearLibrarianReturn();
         return RedirectToAction(nameof(Checkout));
     }
 
@@ -295,6 +358,8 @@ public sealed class KioskController : Controller
         var model = new KioskViewModel
         {
             TimeoutSeconds = _options.KioskTimeoutSeconds,
+            PromptForLibrarian = User.Identity?.IsAuthenticated != true
+                && !string.IsNullOrEmpty(HttpContext.Session.GetString(KioskSession.LibrarianReturnUrl)),
             FlashMessage = TempData["Flash"] as string,
             FlashKind = TempData["FlashKind"] as string ?? "info",
             ConfirmAction = TempData["ConfirmAction"] as string,
@@ -499,6 +564,44 @@ public sealed class KioskController : Controller
     {
         TempData["Flash"] = message;
         TempData["FlashKind"] = kind;
+    }
+
+    private async Task SignInLibrarianAsync(Member librarian, string detail, CancellationToken cancellationToken)
+    {
+        var now = _time.GetUtcNow();
+        _throttle.RecordSuccess(AdminLoginThrottle.KeyFor(HttpContext));
+        await LibrarianSession.SignInAsync(HttpContext, librarian);
+        HttpContext.Session.SetString(KioskSession.MemberId, librarian.Id.ToString(CultureInfo.InvariantCulture));
+        await _events.AddAsync(LibraryEventType.LibrarianLogin, librarian.Id, null, detail, now, cancellationToken);
+    }
+
+    private Task SignOutLibrarianAsync() =>
+        HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+
+    private IActionResult? LockedResult()
+    {
+        var remaining = _throttle.RemainingLock(AdminLoginThrottle.KeyFor(HttpContext), _time.GetUtcNow());
+        if (remaining is not { } wait)
+        {
+            return null;
+        }
+
+        SetFlash(AdminLoginThrottle.LockoutMessage(wait), "error");
+        return RedirectToAction(nameof(Checkout));
+    }
+
+    private void ClearLibrarianReturn() => HttpContext.Session.Remove(KioskSession.LibrarianReturnUrl);
+
+    private IActionResult RedirectAfterLibrarianSignIn()
+    {
+        var returnUrl = HttpContext.Session.GetString(KioskSession.LibrarianReturnUrl);
+        ClearLibrarianReturn();
+        if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+        {
+            return Redirect(returnUrl);
+        }
+
+        return RedirectToAction(nameof(Checkout));
     }
 
     private bool TryGetMemberId(out long memberId)

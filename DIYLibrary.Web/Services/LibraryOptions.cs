@@ -53,12 +53,6 @@ public sealed class CoverOptions
 
 public sealed class AdminOptions
 {
-    /// <summary>
-    /// Plaintext PIN. Refused in Production. Development uses it so a kiosk can boot without a precomputed hash.
-    /// </summary>
-    public string Pin { get; set; } = "";
-
-    public string PinHash { get; set; } = "";
     public bool LanOnly { get; set; } = true;
 }
 
@@ -89,33 +83,6 @@ public static class LibraryOptionsValidator
         if (options.Backup.HourLocal is < 0 or > 23 || options.Reminder.HourLocal is < 0 or > 23)
         {
             throw new InvalidOperationException("Backup and reminder hours must be between 0 and 23.");
-        }
-
-        var hash = options.Admin.PinHash?.Trim() ?? "";
-        var pin = options.Admin.Pin ?? "";
-        if (production)
-        {
-            if (pin.Length > 0)
-            {
-                throw new InvalidOperationException(
-                    "Refusing to start in Production with Library:Admin:Pin set. Put a PBKDF2 hash in Library:Admin:PinHash and remove the plaintext PIN.");
-            }
-
-            if (!PinHasher.LooksValid(hash))
-            {
-                throw new InvalidOperationException(
-                    "Library:Admin:PinHash is required in Production. Create one with: DIYLibrary.Web --hash-pin <pin>");
-            }
-        }
-        else if (pin.Length > 0 && !PinRules.IsAcceptable(pin, allowDevelopmentPin: true))
-        {
-            throw new InvalidOperationException(
-                "Library:Admin:Pin must be at least 6 digits. Outside Production, the only shorter PIN is the Development sample 1234.");
-        }
-        else if (pin.Length == 0 && !PinHasher.LooksValid(hash))
-        {
-            throw new InvalidOperationException(
-                "Set Library:Admin:Pin (development) or Library:Admin:PinHash so staff can open the admin area.");
         }
     }
 }

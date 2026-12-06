@@ -3,14 +3,18 @@
     var member = kiosk?.Member;
     var timeout = kiosk?.TimeoutSeconds ?? 30;
     var flashKind = kiosk?.FlashKind ?? "";
-    var holdSession = kiosk?.HoldSession == true;
+    var librarian = User.Identity?.IsAuthenticated == true;
+    var holdSession = kiosk?.HoldSession == true
+        || (librarian && !string.IsNullOrEmpty(Context.Session.GetString(KioskSession.MemberId)))
+        || !string.IsNullOrEmpty(Context.Session.GetString(KioskSession.Bag));
+    var watchIdle = kiosk is not null || librarian;
 }
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DIYLibrary</title>
+    <title>@Configuration["BrandName"]</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
@@ -19,7 +23,7 @@
 <body class="kiosk theme-app bg-primary"
       data-member-id="@(member?.Id.ToString() ?? "")"
       data-hold-session="@(holdSession ? "1" : "")"
-      data-return-home="@(kiosk is not null ? "1" : "")"
+      data-return-home="@(watchIdle ? "1" : "")"
       data-timeout-seconds="@timeout"
       data-logout-url="@Url.Action("Logout", "Kiosk")"
       data-pulse-url="@Url.Action("Pulse", "Kiosk")"
@@ -28,16 +32,17 @@
         @Html.AntiForgeryToken()
     </form>
     <div class="container kiosk-stage d-flex flex-column flex-grow-1 py-3">
+        @if (librarian)
+        {
+            <nav class="librarian-menu" aria-label="Librarian">
+                <a class="btn btn-warning rounded-3 fw-bold" asp-controller="Dashboard" asp-action="Index">Overview</a>
+                <a class="btn btn-warning rounded-3 fw-bold" asp-controller="Books" asp-action="Index">Books</a>
+                <a class="btn btn-warning rounded-3 fw-bold" asp-controller="Members" asp-action="Index">Members</a>
+                <a class="btn btn-warning rounded-3 fw-bold" asp-controller="Loans" asp-action="Index">Loans</a>
+            </nav>
+        }
         @RenderBody()
     </div>
-    <footer class="kiosk-footer">
-        <div class="kiosk-footer-card">
-            <div class="repo-qr" aria-hidden="true">
-                @Html.Raw(RepoQr.Markup)
-            </div>
-            <p>Scan to visit the repo</p>
-        </div>
-    </footer>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
     <script src="~/js/scan.js" asp-append-version="true"></script>

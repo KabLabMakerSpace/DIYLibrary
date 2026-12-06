@@ -26,6 +26,10 @@
         <label class="form-label" asp-for="Phone"></label>
         <input class="form-control" asp-for="Phone" />
     </div>
+    <div class="form-check mb-3">
+        <input class="form-check-input" asp-for="IsLibrarian" />
+        <label class="form-check-label" asp-for="IsLibrarian">Librarian (can open this area by scanning their card or an assigned book)</label>
+    </div>
     <button class="btn btn-warning rounded-3 fw-bold border border-white border-2" type="submit">Save member</button>
     <a class="btn btn-link" asp-action="Index">Cancel</a>
 </form>

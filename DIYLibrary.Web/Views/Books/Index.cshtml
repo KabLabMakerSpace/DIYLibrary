@@ -1,0 +1,72 @@
+@model BookListViewModel
+@{
+    ViewData["Title"] = "Books";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="mb-0">Books</h1>
+    <a class="btn btn-primary rounded-3 fw-bold" asp-action="Create">Add book</a>
+</div>
+@if (ViewData["Flash"] is string flash)
+{
+    <p class="admin-flash">@flash</p>
+}
+<div class="table-responsive">
+    <table class="table align-middle">
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Author</th>
+                <th>ISBN</th>
+                <th>Copy</th>
+                <th>RFID</th>
+                <th>Status</th>
+                <th>Librarian scan</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var book in Model.Books)
+            {
+                var assigned = Model.Members.FirstOrDefault(member => member.Id == book.LibrarianMemberId);
+                var librarians = Model.Members.Where(member => member.IsActive && member.IsLibrarian).ToList();
+                <tr>
+                    <td>@book.Title</td>
+                    <td>@book.Author</td>
+                    <td>@book.Isbn</td>
+                    <td>@book.CopyNumber</td>
+                    <td><code>@book.RfidTagId</code></td>
+                    <td>@book.Status</td>
+                    <td>
+                        <form method="post" asp-action="AssignLibrarian" class="d-flex flex-wrap align-items-center gap-2">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@book.Id" />
+                            <select class="form-select" name="librarianMemberId" aria-label="Librarian for @book.Title">
+                                <option value="">Not a credential</option>
+                                @foreach (var librarian in librarians)
+                                {
+                                    if (assigned?.Id == librarian.Id)
+                                    {
+                                        <option value="@librarian.Id" selected>@librarian.Name</option>
+                                    }
+                                    else
+                                    {
+                                        <option value="@librarian.Id">@librarian.Name</option>
+                                    }
+                                }
+                            </select>
+                            <button class="btn btn-outline-primary rounded-3 fw-bold" type="submit">Save</button>
+                        </form>
+                        @if (assigned is not null)
+                        {
+                            <p class="mb-0 mt-1">Scanning this tag signs in @assigned.Name. An ISBN does not.</p>
+                        }
+                        else if (string.IsNullOrWhiteSpace(book.RfidTagId))
+                        {
+                            <p class="mb-0 mt-1">Add an RFID tag before this copy can sign a librarian in.</p>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

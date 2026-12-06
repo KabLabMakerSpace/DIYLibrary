@@ -38,8 +38,7 @@ public sealed class TestLibrary : IDisposable
             DatabasePath = Path.Combine(Root, "library.db"),
             LoanDays = loanDays,
             KioskTimeoutSeconds = 30,
-            RfidMode = nameof(RfidMode.Keyboard),
-            Admin = new AdminOptions { Pin = "1234" }
+            RfidMode = nameof(RfidMode.Keyboard)
         });
         Db = new DbConnectionFactory(options, new TestHostEnvironment(Root));
         var migrator = new MigrationRunner(Db, NullLogger<MigrationRunner>.Instance);
@@ -58,12 +57,13 @@ public sealed class TestLibrary : IDisposable
             NullLogger<LoanService>.Instance);
     }
 
-    public Task<Member> AddMemberAsync(string name, string barcode, bool active = true) =>
+    public Task<Member> AddMemberAsync(string name, string barcode, bool active = true, bool librarian = false) =>
         Members.InsertAsync(new Member
         {
             Name = name,
             CardBarcode = barcode,
             IsActive = active,
+            IsLibrarian = librarian,
             CreatedAt = Clock.GetUtcNow()
         });
 

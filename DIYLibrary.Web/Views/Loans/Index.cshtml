@@ -4,7 +4,7 @@
     var now = ViewData["Now"] is DateTimeOffset stamp ? stamp : DateTimeOffset.UtcNow;
 }
 
-<h1 class="mb-3 pulse-text">Open loans</h1>
+<h1 class="mb-3">Open loans</h1>
 @if (ViewData["Flash"] is string flash)
 {
     <p class="admin-flash">@flash</p>

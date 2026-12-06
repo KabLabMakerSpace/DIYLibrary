@@ -4,7 +4,7 @@
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h1 class="mb-0 pulse-text">Members</h1>
+    <h1 class="mb-0">Members</h1>
     <a class="btn btn-primary rounded-3 fw-bold" asp-action="Create">Add member</a>
 </div>
 @if (ViewData["Flash"] is string flash)
@@ -19,6 +19,7 @@
                 <th>Card</th>
                 <th>Email</th>
                 <th>Status</th>
+                <th>Librarian</th>
                 <th></th>
             </tr>
         </thead>
@@ -30,6 +31,18 @@
                     <td><code>@member.CardBarcode</code></td>
                     <td>@member.Email</td>
                     <td>@(member.IsActive ? "Active" : "Inactive")</td>
+                    <td>
+                        <form method="post" asp-action="SetLibrarian" class="d-flex align-items-center gap-2">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@member.Id" />
+                            <input type="hidden" name="librarian" value="@(member.IsLibrarian ? "false" : "true")" />
+                            @if (member.IsLibrarian)
+                            {
+                                <span class="badge text-bg-warning"><i class="bi bi-person-badge-fill" aria-hidden="true"></i> Librarian</span>
+                            }
+                            <button class="btn @(member.IsLibrarian ? "btn-outline-secondary" : "btn-outline-primary") rounded-3 fw-bold" type="submit">@(member.IsLibrarian ? "Remove librarian" : "Make librarian")</button>
+                        </form>
+                    </td>
                     <td>
                         <form method="post" asp-action="SetActive">
                             @Html.AntiForgeryToken()

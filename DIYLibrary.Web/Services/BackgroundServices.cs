@@ -190,42 +190,62 @@ public sealed class OpenLibraryClient : IOpenLibraryClient
     }
 }
 
-public interface IAdminCredentialVerifier
+public interface ILibrarianAuthenticator
 {
-    bool Verify(string pin);
+    Task<Member?> FindLibrarianAsync(string cardBarcode, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Resolves a kiosk scan to an active librarian.
+    /// A membership card matches <see cref="FindLibrarianAsync"/>.
+    /// A book matches only when its RFID tag is assigned to an active librarian.
+    /// An ISBN never matches, and a book that is merely on loan does not match.
+    /// </summary>
+    Task<Member?> FindLibrarianByScanAsync(string code, CancellationToken cancellationToken = default);
 }
 
-public sealed class AdminCredentialVerifier : IAdminCredentialVerifier
+/// <summary>
+/// A librarian is an active member whose IsLibrarian flag is set.
+/// They sign in by scanning their own card, or a book copy assigned to them, at the kiosk.
+/// </summary>
+public sealed class LibrarianAuthenticator : ILibrarianAuthenticator
 {
-    private readonly AdminOptions _admin;
-    private readonly bool _production;
+    private readonly IMemberRepository _members;
+    private readonly IBookRepository _books;
 
-    public AdminCredentialVerifier(IOptions<LibraryOptions> options, IHostEnvironment environment)
+    public LibrarianAuthenticator(IMemberRepository members, IBookRepository books)
     {
-        _admin = options.Value.Admin;
-        _production = environment.IsProduction();
+        _members = members;
+        _books = books;
     }
 
-    public bool Verify(string pin)
+    public async Task<Member?> FindLibrarianAsync(string cardBarcode, CancellationToken cancellationToken = default)
     {
-        if (!PinRules.IsAcceptable(pin, allowDevelopmentPin: !_production))
+        var code = ScanCodes.Normalize(cardBarcode);
+        if (!ScanCodes.IsMemberCard(code))
         {
-            return false;
+            return null;
         }
 
-        if (PinHasher.LooksValid(_admin.PinHash))
+        var member = await _members.GetByBarcodeAsync(code, cancellationToken);
+        return member is { IsActive: true, IsLibrarian: true } ? member : null;
+    }
+
+    public async Task<Member?> FindLibrarianByScanAsync(string code, CancellationToken cancellationToken = default)
+    {
+        var normalized = ScanCodes.Normalize(code);
+        if (ScanCodes.IsMemberCard(normalized))
         {
-            return PinHasher.Verify(pin, _admin.PinHash);
+            return await FindLibrarianAsync(normalized, cancellationToken);
         }
 
-        if (_production || string.IsNullOrEmpty(_admin.Pin))
+        var book = await _books.FindLibrarianCredentialByRfidAsync(normalized, cancellationToken);
+        if (book?.LibrarianMemberId is not long memberId)
         {
-            return false;
+            return null;
         }
 
-        var left = System.Text.Encoding.UTF8.GetBytes(_admin.Pin);
-        var right = System.Text.Encoding.UTF8.GetBytes(pin);
-        return left.Length == right.Length && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(left, right);
+        var member = await _members.GetByIdAsync(memberId, cancellationToken);
+        return member is { IsActive: true, IsLibrarian: true } ? member : null;
     }
 }
 
@@ -236,6 +256,15 @@ public sealed class AdminLoginThrottle
     private static readonly TimeSpan MaxDelay = TimeSpan.FromMinutes(15);
     private readonly object _gate = new();
     private readonly Dictionary<string, Attempt> _attempts = new();
+
+    public static string KeyFor(HttpContext httpContext) =>
+        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    public static string LockoutMessage(TimeSpan remaining)
+    {
+        var seconds = Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
+        return $"Too many attempts. Wait {seconds} seconds and try again.";
+    }
 
     public bool IsLocked(string key, DateTimeOffset now) => RemainingLock(key, now) is not null;
 

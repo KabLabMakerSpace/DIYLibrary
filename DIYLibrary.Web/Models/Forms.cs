@@ -1,35 +1,13 @@
 using System.ComponentModel.DataAnnotations;
-using DIYLibrary.Web.Services;
-using Microsoft.Extensions.Hosting;
 
 namespace DIYLibrary.Web.Models;
 
-public sealed class PinForm
+public sealed class LibrarianLoginForm
 {
-    [Required(ErrorMessage = "Enter the staff PIN.")]
-    [DataType(DataType.Password)]
-    [StaffPin]
-    public string Pin { get; set; } = "";
-}
-
-public sealed class StaffPinAttribute : ValidationAttribute
-{
-    public StaffPinAttribute() => ErrorMessage = "Enter a staff PIN of at least 6 digits.";
-
-    protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
-    {
-        var pin = value as string ?? "";
-        if (pin.Length == 0)
-        {
-            return ValidationResult.Success;
-        }
-
-        var environment = validationContext.GetService(typeof(IHostEnvironment)) as IHostEnvironment;
-        var allowDevelopmentPin = environment is not null && !environment.IsProduction();
-        return PinRules.IsAcceptable(pin, allowDevelopmentPin)
-            ? ValidationResult.Success
-            : new ValidationResult(ErrorMessage);
-    }
+    [Required(ErrorMessage = "Scan your librarian membership card.")]
+    [StringLength(64)]
+    [Display(Name = "Librarian card")]
+    public string CardBarcode { get; set; } = "";
 }
 
 public sealed class MemberForm
@@ -49,6 +27,9 @@ public sealed class MemberForm
 
     [StringLength(40)]
     public string? Phone { get; set; }
+
+    [Display(Name = "Librarian")]
+    public bool IsLibrarian { get; set; }
 }
 
 public sealed class BookForm
@@ -74,6 +55,9 @@ public sealed class BookForm
     [Range(1, 99)]
     [Display(Name = "Copy number")]
     public int CopyNumber { get; set; } = 1;
+
+    [Display(Name = "Librarian credential for")]
+    public long? LibrarianMemberId { get; set; }
 }
 
 public sealed class IsbnImportForm
