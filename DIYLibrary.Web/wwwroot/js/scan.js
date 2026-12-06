@@ -183,7 +183,7 @@
       var dragStartScroll = 0;
 
       gallery.addEventListener("pointerdown", function (event) {
-        if (event.pointerType === "mouse" && event.button !== 0) {
+        if (event.pointerType === "mouse") {
           return;
         }
 
@@ -223,7 +223,52 @@
 
       gallery.addEventListener("pointerup", finishDrag);
       gallery.addEventListener("pointercancel", finishDrag);
-      gallery.addEventListener("wheel", resetGalleryTimer, { passive: true });
+
+      var mouseDragging = false;
+      var mouseStartX = 0;
+      var mouseStartScroll = 0;
+
+      gallery.addEventListener("mousedown", function (event) {
+        if (event.button !== 0) {
+          return;
+        }
+
+        pauseGalleryTimer();
+        mouseDragging = true;
+        mouseStartX = event.clientX;
+        mouseStartScroll = gallery.scrollLeft;
+        gallery.classList.add("is-dragging");
+      });
+
+      window.addEventListener("mousemove", function (event) {
+        if (!mouseDragging) {
+          return;
+        }
+
+        event.preventDefault();
+        gallery.scrollLeft = mouseStartScroll - (event.clientX - mouseStartX);
+      });
+
+      window.addEventListener("mouseup", function () {
+        if (!mouseDragging) {
+          return;
+        }
+
+        mouseDragging = false;
+        gallery.classList.remove("is-dragging");
+
+        var cardGap = parseFloat(window.getComputedStyle(gallery).gap) || 0;
+        var advance = cards[0].getBoundingClientRect().width + cardGap;
+        var nearestCard = Math.max(0, Math.min(cards.length - 1, Math.round(gallery.scrollLeft / advance)));
+        gallery.scrollTo({ left: nearestCard * advance, behavior: "smooth" });
+        resetGalleryTimer();
+      });
+
+      gallery.addEventListener("wheel", function (event) {
+        event.preventDefault();
+        var wheelDistance = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+        gallery.scrollLeft += wheelDistance;
+      }, { passive: false });
 
       document.addEventListener("visibilitychange", function () {
         if (document.hidden) {
