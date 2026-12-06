@@ -70,8 +70,16 @@ body.kiosk {
   scroll-behavior: smooth;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
-  touch-action: pan-x;
+  touch-action: none;
+  overscroll-behavior-x: contain;
+  user-select: none;
+  cursor: grab;
   padding: 0.25rem;
+}
+
+.cover-grid.is-dragging {
+  cursor: grabbing;
+  scroll-snap-type: none;
 }
 
 .cover-grid::-webkit-scrollbar {

@@ -178,12 +178,52 @@
         window.clearInterval(galleryTimer);
       }
 
-      ["pointerdown", "touchstart"].forEach(function (name) {
-        gallery.addEventListener(name, pauseGalleryTimer, { passive: true });
+      var dragging = false;
+      var dragStartX = 0;
+      var dragStartScroll = 0;
+
+      gallery.addEventListener("pointerdown", function (event) {
+        if (event.pointerType === "mouse" && event.button !== 0) {
+          return;
+        }
+
+        pauseGalleryTimer();
+        dragging = true;
+        dragStartX = event.clientX;
+        dragStartScroll = gallery.scrollLeft;
+        gallery.classList.add("is-dragging");
+        if (gallery.setPointerCapture) {
+          gallery.setPointerCapture(event.pointerId);
+        }
       });
-      ["pointerup", "pointercancel", "touchend", "touchcancel", "wheel"].forEach(function (name) {
-        gallery.addEventListener(name, resetGalleryTimer, { passive: true });
+
+      gallery.addEventListener("pointermove", function (event) {
+        if (!dragging) {
+          return;
+        }
+
+        event.preventDefault();
+        gallery.scrollLeft = dragStartScroll - (event.clientX - dragStartX);
       });
+
+      function finishDrag(event) {
+        if (!dragging) {
+          return;
+        }
+
+        dragging = false;
+        gallery.classList.remove("is-dragging");
+
+        var cardGap = parseFloat(window.getComputedStyle(gallery).gap) || 0;
+        var advance = cards[0].getBoundingClientRect().width + cardGap;
+        var nearestCard = Math.max(0, Math.min(cards.length - 1, Math.round(gallery.scrollLeft / advance)));
+        gallery.scrollTo({ left: nearestCard * advance, behavior: "smooth" });
+        resetGalleryTimer();
+      }
+
+      gallery.addEventListener("pointerup", finishDrag);
+      gallery.addEventListener("pointercancel", finishDrag);
+      gallery.addEventListener("wheel", resetGalleryTimer, { passive: true });
 
       document.addEventListener("visibilitychange", function () {
         if (document.hidden) {
