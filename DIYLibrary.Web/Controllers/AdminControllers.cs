@@ -56,6 +56,7 @@ public sealed class AccountController : Controller
     private readonly IEventRepository _events;
     private readonly AdminLoginThrottle _throttle;
     private readonly TimeProvider _time;
+    private readonly LibraryOptions _options;
     private readonly ILogger<AccountController> _logger;
 
     public AccountController(
@@ -63,12 +64,14 @@ public sealed class AccountController : Controller
         IEventRepository events,
         AdminLoginThrottle throttle,
         TimeProvider time,
+        IOptions<LibraryOptions> options,
         ILogger<AccountController> logger)
     {
         _librarians = librarians;
         _events = events;
         _throttle = throttle;
         _time = time;
+        _options = options.Value;
         _logger = logger;
     }
 
@@ -110,7 +113,7 @@ public sealed class AccountController : Controller
         {
             _throttle.RecordFailure(key, now);
             _logger.LogInformation("Librarian sign-in rejected.");
-            ModelState.AddModelError(string.Empty, "That badge is not a librarian badge. Ask a librarian to set the Librarian flag on your membership.");
+            ModelState.AddModelError(string.Empty, $"That {_options.BadgeName.ToLowerInvariant()} is not a librarian {_options.BadgeName.ToLowerInvariant()}. Ask a librarian to set the Librarian flag on your membership.");
             return View(new LibrarianLoginForm());
         }
 
@@ -346,12 +349,14 @@ public sealed class MembersController : Controller
     private readonly IMemberRepository _members;
     private readonly IEventRepository _events;
     private readonly TimeProvider _time;
+    private readonly LibraryOptions _options;
 
-    public MembersController(IMemberRepository members, IEventRepository events, TimeProvider time)
+    public MembersController(IMemberRepository members, IEventRepository events, TimeProvider time, IOptions<LibraryOptions> options)
     {
         _members = members;
         _events = events;
         _time = time;
+        _options = options.Value;
     }
 
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
@@ -374,7 +379,7 @@ public sealed class MembersController : Controller
 
         if (!ScanCodes.IsMemberBadge(form.BadgeBarcode))
         {
-            ModelState.AddModelError(nameof(form.BadgeBarcode), "Membership badge barcodes start with M-.");
+            ModelState.AddModelError(nameof(form.BadgeBarcode), $"Membership {_options.BadgeName.ToLowerInvariant()} barcodes start with M-.");
             return View(form);
         }
 
@@ -402,7 +407,7 @@ public sealed class MembersController : Controller
         }
         catch (SqliteException ex) when (SqliteErrors.IsConstraint(ex))
         {
-            ModelState.AddModelError(nameof(form.BadgeBarcode), "That badge barcode is already registered.");
+            ModelState.AddModelError(nameof(form.BadgeBarcode), $"That {_options.BadgeName.ToLowerInvariant()} barcode is already registered.");
             return View(form);
         }
     }

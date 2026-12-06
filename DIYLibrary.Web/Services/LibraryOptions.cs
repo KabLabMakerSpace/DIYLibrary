@@ -14,6 +14,7 @@ public sealed class LibraryOptions
     public string DatabasePath { get; set; } = "data/library.db";
     public int LoanDays { get; set; } = 14;
     public int KioskTimeoutSeconds { get; set; } = 30;
+    public string BadgeName { get; set; } = "Badge";
 
     /// <summary>Keyboard, Mfrc522, or Pn532.</summary>
     public string RfidMode { get; set; } = "Keyboard";

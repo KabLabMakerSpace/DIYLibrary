@@ -1,5 +1,8 @@
 @model IReadOnlyList<Member>
 @{
+    var badgeName = Configuration["Library:BadgeName"] ?? "Badge";
+}
+@{
     ViewData["Title"] = "Members";
 }
 
@@ -16,7 +19,7 @@
         <thead>
             <tr>
                 <th>Name</th>
-                <th>Badge</th>
+                <th>@badgeName</th>
                 <th>Email</th>
                 <th>Status</th>
                 <th>Librarian</th>

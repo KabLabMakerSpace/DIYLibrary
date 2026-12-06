@@ -1,5 +1,8 @@
 @model MemberForm
 @{
+    var badgeName = Configuration["Library:BadgeName"] ?? "Badge";
+}
+@{
     ViewData["Title"] = "Add member";
 }
 
@@ -13,7 +16,7 @@
         <span class="text-danger" asp-validation-for="Name"></span>
     </div>
     <div class="mb-3">
-        <label class="form-label" asp-for="BadgeBarcode"></label>
+        <label class="form-label" asp-for="BadgeBarcode">@badgeName barcode</label>
         <input class="form-control" asp-for="BadgeBarcode" placeholder="M-1003" autocomplete="off" />
         <span class="text-danger" asp-validation-for="BadgeBarcode"></span>
     </div>
@@ -28,7 +31,8 @@
     </div>
     <div class="form-check mb-3">
         <input class="form-check-input" asp-for="IsLibrarian" />
-        <label class="form-check-label" asp-for="IsLibrarian">Librarian (can open this area by scanning their badge or an assigned book)
+        <label class="form-check-label" asp-for="IsLibrarian">Librarian (can open this area by scanning their @badgeName.ToLowerInvariant() or an assigned book)
+
 </label>
     </div>
     <button class="btn btn-warning rounded-3 fw-bold border border-white border-2" type="submit">Save member</button>

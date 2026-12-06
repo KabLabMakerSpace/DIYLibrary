@@ -1,13 +1,15 @@
 @model KioskViewModel
 @{
+    var badgeName = Configuration["Library:BadgeName"] ?? "Badge";
+    var badgeNameLower = badgeName.ToLowerInvariant();
     var signedIn = Model.Member is not null;
     var hasBag = Model.Bag.Count > 0;
     var prompt = hasBag
-        ? "Scan your membership badge to check out"
+        ? $"Scan your membership {badgeNameLower} to check out"
         : signedIn
             ? "Scan a book to return it"
             : "Scan a book";
-    var placeholder = hasBag ? "Member badge, or another book" : "Book tag or ISBN";
+    var placeholder = hasBag ? $"Member {badgeNameLower}, or another book" : "Book tag or ISBN";
 }
 
 <div class="kiosk-main">
@@ -28,13 +30,13 @@
             <i class="bi bi-upc-scan text-success kiosk-icon" aria-hidden="true"></i>
             <h1 class="display-3 fw-bold m-4">Scan a book</h1>
             <p class="fs-4 mb-2">Each book goes into your book bag.</p>
-            <p class="fs-5">When you are done, scan your membership badge to check them out.</p>
+            <p class="fs-5">When you are done, scan your membership @badgeNameLower to check them out.</p>
         </div>
     }
     else if (hasBag)
     {
-        <h1 class="display-4 fw-bold mb-3">Scan your badge</h1>
-        <p class="fs-4">Your book bag is ready. Scan your membership badge to borrow these books.</p>
+        <h1 class="display-4 fw-bold mb-3">Scan your @badgeNameLower</h1>
+        <p class="fs-4">Your book bag is ready. Scan your membership @badgeNameLower to borrow these books.</p>
     }
     else
     {
@@ -168,11 +170,11 @@
     </div>
     @if (User.Identity?.IsAuthenticated != true)
     {
-        <p class="fs-5 mt-2 mb-0">Librarians: scan your badge or an assigned book.</p>
+        <p class="fs-5 mt-2 mb-0">Librarians: scan your @badgeNameLower or an assigned book.</p>
     }
     @if (Model.PromptForLibrarian)
     {
-        <p class="fs-3 fw-bold mt-2 mb-0">Scan your librarian badge or assigned book to continue.</p>
+        <p class="fs-3 fw-bold mt-2 mb-0">Scan your librarian @badgeNameLower or assigned book to continue.</p>
     }
 </form>
 

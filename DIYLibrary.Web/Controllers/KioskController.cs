@@ -248,14 +248,14 @@ public sealed class KioskController : Controller
             _throttle.RecordFailure(AdminLoginThrottle.KeyFor(HttpContext), _time.GetUtcNow());
             _logger.LogInformation("Unknown membership badge scanned.");
             await SignOutLibrarianAsync();
-            SetFlash("Badge not recognized. Ask a librarian to check the barcode.", "error");
+            SetFlash($"{_options.BadgeName} not recognized. Ask a librarian to check the barcode.", "error");
             return RedirectToAction(nameof(Checkout));
         }
 
         if (!member.IsActive)
         {
             await SignOutLibrarianAsync();
-            SetFlash("This membership badge is inactive.", "error");
+            SetFlash($"This membership {_options.BadgeName.ToLowerInvariant()} is inactive.", "error");
             return RedirectToAction(nameof(Checkout));
         }
 
@@ -271,7 +271,7 @@ public sealed class KioskController : Controller
         }
 
         HttpContext.Session.SetString(KioskSession.MemberId, member.Id.ToString(CultureInfo.InvariantCulture));
-        await _events.AddAsync(LibraryEventType.MemberLogin, member.Id, null, "Badge scanned at the kiosk.", _time.GetUtcNow(), cancellationToken);
+        await _events.AddAsync(LibraryEventType.MemberLogin, member.Id, null, $"{_options.BadgeName} scanned at the kiosk.", _time.GetUtcNow(), cancellationToken);
 
         if (bag.Count == 0)
         {

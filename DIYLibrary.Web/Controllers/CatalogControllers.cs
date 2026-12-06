@@ -2,6 +2,7 @@ using DIYLibrary.Web.Data;
 using DIYLibrary.Web.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace DIYLibrary.Web.Controllers;
 
@@ -71,15 +72,20 @@ public sealed class CatalogBooksController : Controller
 public sealed class CatalogMembersController : Controller
 {
     private readonly IMemberRepository _members;
+    private readonly LibraryOptions _options;
 
-    public CatalogMembersController(IMemberRepository members) => _members = members;
+    public CatalogMembersController(IMemberRepository members, IOptions<LibraryOptions> options)
+    {
+        _members = members;
+        _options = options.Value;
+    }
 
     [HttpGet("lookup")]
     public async Task<IActionResult> Lookup(string? barcode, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(barcode))
         {
-            return BadRequest(new { message = "A badge barcode is required." });
+            return BadRequest(new { message = $"A {_options.BadgeName.ToLowerInvariant()} barcode is required." });
         }
 
         var member = await _members.GetByBadgeAsync(barcode, cancellationToken);
