@@ -126,7 +126,7 @@ input:focus-visible {
 }
 
 .repo-card {
-  width: 85%;
+  width: 100%;
   aspect-ratio: 1;
   margin-inline: auto;
   background: #86b6fe;
@@ -150,10 +150,15 @@ input:focus-visible {
   aspect-ratio: 1;
 }
 
-.repo-card .repo-qr svg {
- width: 100%;
+ .repo-card .repo-qr svg {
+  width: 100%;
   height: 100%;
   display: block;
+}
+
+.gallery-card:last-child p {
+  font-size: 0.65rem;
+  line-height: 1.2;
 }
 
 .librarian-menu {
