@@ -37,8 +37,7 @@ public sealed class TestLibrary : IDisposable
         {
             DatabasePath = Path.Combine(Root, "library.db"),
             LoanDays = loanDays,
-            KioskTimeoutSeconds = 30,
-            RfidMode = nameof(RfidMode.Keyboard)
+            KioskTimeoutSeconds = 30
         });
         Db = new DbConnectionFactory(options, new TestHostEnvironment(Root));
         var migrator = new MigrationRunner(Db, NullLogger<MigrationRunner>.Instance);
@@ -67,12 +66,11 @@ public sealed class TestLibrary : IDisposable
             CreatedAt = Clock.GetUtcNow()
         });
 
-    public Task<Book> AddBookAsync(string title, string? isbn, string? rfid, int copy = 1) =>
+    public Task<Book> AddBookAsync(string title, string? isbn = null, int copy = 1) =>
         Books.InsertAsync(new Book
         {
             Title = title,
             Isbn = isbn,
-            RfidTagId = rfid,
             CopyNumber = copy,
             Status = BookStatus.Available,
             AddedAt = Clock.GetUtcNow()

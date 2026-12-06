@@ -44,30 +44,55 @@ public sealed class MigrationRunner
             throw new InvalidOperationException("No SQL migrations were embedded in the web assembly.");
         }
 
-        foreach (var (resourceName, scriptName) in scripts)
+        // A table rebuild (needed to drop a UNIQUE column) cannot drop the old
+        // table while foreign keys are enforced, and PRAGMA foreign_keys cannot
+        // change inside a transaction. Turn enforcement off for the script, then
+        // reject the migration if it leaves a broken reference.
+        await connection.ExecuteAsync(new CommandDefinition(
+            "PRAGMA foreign_keys = OFF;",
+            cancellationToken: cancellationToken));
+        try
         {
-            if (applied.Contains(scriptName))
+            foreach (var (resourceName, scriptName) in scripts)
             {
-                continue;
+                if (applied.Contains(scriptName))
+                {
+                    continue;
+                }
+
+                await using var stream = assembly.GetManifestResourceStream(resourceName)
+                    ?? throw new InvalidOperationException($"Missing migration resource {resourceName}.");
+                using var reader = new StreamReader(stream);
+                var sql = await reader.ReadToEndAsync(cancellationToken);
+
+                await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+                await connection.ExecuteAsync(new CommandDefinition(sql, transaction: transaction, cancellationToken: cancellationToken));
+                var violations = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+                    "SELECT COUNT(*) FROM pragma_foreign_key_check;",
+                    transaction: transaction,
+                    cancellationToken: cancellationToken));
+                if (violations > 0)
+                {
+                    throw new InvalidOperationException($"Migration {scriptName} left {violations} foreign key violation(s).");
+                }
+
+                await connection.ExecuteAsync(new CommandDefinition(
+                    """
+                    INSERT INTO SchemaVersions (ScriptName, AppliedAt)
+                    VALUES (@scriptName, @appliedAt)
+                    """,
+                    new { scriptName, appliedAt = DateTimeOffset.UtcNow.ToString("O") },
+                    transaction,
+                    cancellationToken: cancellationToken));
+                await transaction.CommitAsync(cancellationToken);
+                _logger.LogInformation("Applied migration {Script}.", scriptName);
             }
-
-            await using var stream = assembly.GetManifestResourceStream(resourceName)
-                ?? throw new InvalidOperationException($"Missing migration resource {resourceName}.");
-            using var reader = new StreamReader(stream);
-            var sql = await reader.ReadToEndAsync(cancellationToken);
-
-            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-            await connection.ExecuteAsync(new CommandDefinition(sql, transaction: transaction, cancellationToken: cancellationToken));
+        }
+        finally
+        {
             await connection.ExecuteAsync(new CommandDefinition(
-                """
-                INSERT INTO SchemaVersions (ScriptName, AppliedAt)
-                VALUES (@scriptName, @appliedAt)
-                """,
-                new { scriptName, appliedAt = DateTimeOffset.UtcNow.ToString("O") },
-                transaction,
+                "PRAGMA foreign_keys = ON;",
                 cancellationToken: cancellationToken));
-            await transaction.CommitAsync(cancellationToken);
-            _logger.LogInformation("Applied migration {Script}.", scriptName);
         }
     }
 

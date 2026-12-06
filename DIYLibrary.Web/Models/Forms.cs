@@ -44,10 +44,6 @@ public sealed class BookForm
     [StringLength(32)]
     public string? Isbn { get; set; }
 
-    [StringLength(64)]
-    [Display(Name = "RFID tag")]
-    public string? RfidTagId { get; set; }
-
     [StringLength(500)]
     [Display(Name = "Cover URL")]
     public string? CoverUrl { get; set; }
@@ -55,9 +51,6 @@ public sealed class BookForm
     [Range(1, 99)]
     [Display(Name = "Copy number")]
     public int CopyNumber { get; set; } = 1;
-
-    [Display(Name = "Librarian credential for")]
-    public long? LibrarianMemberId { get; set; }
 }
 
 public sealed class IsbnImportForm

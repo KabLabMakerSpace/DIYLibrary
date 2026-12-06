@@ -24,7 +24,6 @@ public sealed class KioskController : Controller
     private readonly LibraryOptions _options;
     private readonly TimeProvider _time;
     private readonly ICoverImageService _covers;
-    private readonly ILibrarianAuthenticator _librarians;
     private readonly AdminLoginThrottle _throttle;
     private readonly ILogger<KioskController> _logger;
 
@@ -37,7 +36,6 @@ public sealed class KioskController : Controller
         IOptions<LibraryOptions> options,
         TimeProvider time,
         ICoverImageService covers,
-        ILibrarianAuthenticator librarians,
         AdminLoginThrottle throttle,
         ILogger<KioskController> logger)
     {
@@ -49,7 +47,6 @@ public sealed class KioskController : Controller
         _options = options.Value;
         _time = time;
         _covers = covers;
-        _librarians = librarians;
         _throttle = throttle;
         _logger = logger;
     }
@@ -62,7 +59,7 @@ public sealed class KioskController : Controller
         return View("Home", new KioskHomeViewModel
         {
             CatalogCount = books.Count,
-            Books = books.Where(book => book.Status == BookStatus.Available && book.LibrarianMemberId is null).ToList()
+            Books = books.Where(book => book.Status == BookStatus.Available).ToList()
         });
     }
 
@@ -122,22 +119,6 @@ public sealed class KioskController : Controller
         if (ScanCodes.IsMemberBadge(normalized))
         {
             return await FinishWithCardAsync(normalized, cancellationToken);
-        }
-
-        var librarian = await _librarians.FindLibrarianByScanAsync(normalized, cancellationToken);
-        if (librarian is not null)
-        {
-            if (LockedResult() is { } locked)
-            {
-                return locked;
-            }
-
-            await SignInLibrarianAsync(librarian, $"{librarian.Name} opened the librarian area by scanning an assigned book.", cancellationToken);
-            await _events.AddAsync(LibraryEventType.MemberLogin, librarian.Id, null, "Assigned book scanned at the kiosk.", _time.GetUtcNow(), cancellationToken);
-            HttpContext.Session.Remove(KioskSession.Undo);
-            HttpContext.Session.Remove(KioskSession.Bag);
-            SetFlash($"Hello, {librarian.Name}. Librarian tools are open.", "success");
-            return RedirectAfterLibrarianSignIn();
         }
 
         return await AddOrReturnBookAsync(normalized, cancellationToken);
@@ -309,7 +290,7 @@ public sealed class KioskController : Controller
         var matches = await _books.FindAllByScanCodeAsync(code, cancellationToken);
         if (matches.Count == 0)
         {
-            SetFlash("That tag or ISBN is not in the catalog.", "error");
+            SetFlash("That barcode is not in the catalog.", "error");
             return RedirectToAction(nameof(Checkout));
         }
 
@@ -319,7 +300,7 @@ public sealed class KioskController : Controller
             var owned = matches.FirstOrDefault(book => mine.Any(loan => loan.BookId == book.Id));
             if (owned is not null)
             {
-                var returned = await _loans.ToggleAsync(memberId, owned.RfidTagId ?? code, cancellationToken);
+                var returned = await _loans.ToggleAsync(memberId, code, cancellationToken);
                 ApplyResult(returned);
                 return RedirectToAction(nameof(Checkout));
             }

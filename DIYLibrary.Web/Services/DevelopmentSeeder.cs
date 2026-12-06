@@ -16,24 +16,17 @@ public static class SampleCatalog
     /// <summary>Grace is the sample librarian. Scan M-1002 at the kiosk.</summary>
     public const string LibrarianBarcode = GraceBarcode;
 
-    /// <summary>RFID on the sample book assigned to Grace. Scanning it signs her in. It has no ISBN.</summary>
-    public const string StaffTitle = "Staff shelf token";
-    public const string StaffRfid = "04C0FFEE000001";
-
     public const string NormanTitle = "The Design of Everyday Things";
     public const string NormanAuthor = "Don Norman";
     public const string NormanIsbn = "9780465050659";
-    public const string NormanRfid = "04A1B2C3D4E5F6";
 
     public const string PragTitle = "The Pragmatic Programmer";
     public const string PragAuthor = "David Thomas and Andrew Hunt";
     public const string PragIsbn = "9780135957059";
-    public const string PragRfid = "04B1C2D3E4F506";
 
     public const string MakeTitle = "Make: Electronics";
     public const string MakeAuthor = "Charles Platt";
     public const string MakeIsbn = "9781680450262";
-    public const string MakeRfid = "04112233445566";
 }
 
 public sealed class DevelopmentSeeder
@@ -66,7 +59,7 @@ public sealed class DevelopmentSeeder
             IsActive = true,
             CreatedAt = now
         }, cancellationToken);
-        var grace = await _members.InsertAsync(new Member
+        await _members.InsertAsync(new Member
         {
             Name = SampleCatalog.GraceName,
             BadgeBarcode = SampleCatalog.GraceBarcode,
@@ -76,18 +69,9 @@ public sealed class DevelopmentSeeder
             CreatedAt = now
         }, cancellationToken);
 
-        await _books.InsertAsync(Book(SampleCatalog.NormanTitle, SampleCatalog.NormanAuthor, SampleCatalog.NormanIsbn, SampleCatalog.NormanRfid, now), cancellationToken);
-        await _books.InsertAsync(Book(SampleCatalog.PragTitle, SampleCatalog.PragAuthor, SampleCatalog.PragIsbn, SampleCatalog.PragRfid, now), cancellationToken);
-        await _books.InsertAsync(Book(SampleCatalog.MakeTitle, SampleCatalog.MakeAuthor, SampleCatalog.MakeIsbn, SampleCatalog.MakeRfid, now), cancellationToken);
-        await _books.InsertAsync(new Book
-        {
-            Title = SampleCatalog.StaffTitle,
-            RfidTagId = SampleCatalog.StaffRfid,
-            CopyNumber = 1,
-            Status = BookStatus.Available,
-            AddedAt = now,
-            LibrarianMemberId = grace.Id
-        }, cancellationToken);
+        await _books.InsertAsync(Book(SampleCatalog.NormanTitle, SampleCatalog.NormanAuthor, SampleCatalog.NormanIsbn, now), cancellationToken);
+        await _books.InsertAsync(Book(SampleCatalog.PragTitle, SampleCatalog.PragAuthor, SampleCatalog.PragIsbn, now), cancellationToken);
+        await _books.InsertAsync(Book(SampleCatalog.MakeTitle, SampleCatalog.MakeAuthor, SampleCatalog.MakeIsbn, now), cancellationToken);
 
         _logger.LogInformation("Seeded sample members and books for Development.");
     }
@@ -109,13 +93,12 @@ public sealed class DevelopmentSeeder
         }
     }
 
-    private static Book Book(string title, string author, string isbn, string rfid, DateTimeOffset addedAt) =>
+    private static Book Book(string title, string author, string isbn, DateTimeOffset addedAt) =>
         new()
         {
             Title = title,
             Author = author,
             Isbn = isbn,
-            RfidTagId = rfid,
             CopyNumber = 1,
             CoverUrl = $"https://covers.openlibrary.org/b/isbn/{isbn}-L.jpg",
             Status = BookStatus.Available,

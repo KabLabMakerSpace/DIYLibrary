@@ -1,12 +1,5 @@
 namespace DIYLibrary.Web.Services;
 
-public enum RfidMode
-{
-    Keyboard,
-    Mfrc522,
-    Pn532
-}
-
 public sealed class LibraryOptions
 {
     public const string SectionName = "Library";
@@ -15,9 +8,6 @@ public sealed class LibraryOptions
     public int LoanDays { get; set; } = 14;
     public int KioskTimeoutSeconds { get; set; } = 30;
     public string BadgeName { get; set; } = "Badge";
-
-    /// <summary>Keyboard, Mfrc522, or Pn532.</summary>
-    public string RfidMode { get; set; } = "Keyboard";
 
     public SmtpOptions Smtp { get; set; } = new();
     public BackupOptions Backup { get; set; } = new();
@@ -74,11 +64,6 @@ public static class LibraryOptionsValidator
         if (options.KioskTimeoutSeconds < 5)
         {
             throw new InvalidOperationException("Library:KioskTimeoutSeconds must be at least 5.");
-        }
-
-        if (!Enum.TryParse<RfidMode>(options.RfidMode, ignoreCase: true, out _))
-        {
-            throw new InvalidOperationException("Library:RfidMode must be Keyboard, Mfrc522, or Pn532.");
         }
 
         if (options.Backup.HourLocal is < 0 or > 23 || options.Reminder.HourLocal is < 0 or > 23)
