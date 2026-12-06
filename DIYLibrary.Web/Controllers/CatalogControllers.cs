@@ -79,10 +79,10 @@ public sealed class CatalogMembersController : Controller
     {
         if (string.IsNullOrWhiteSpace(barcode))
         {
-            return BadRequest(new { message = "A card barcode is required." });
+            return BadRequest(new { message = "A badge barcode is required." });
         }
 
-        var member = await _members.GetByBarcodeAsync(barcode, cancellationToken);
+        var member = await _members.GetByBadgeAsync(barcode, cancellationToken);
         if (member is null)
         {
             return NotFound(new { message = "Member not found." });

@@ -29,7 +29,7 @@
         </form>
     }
     <header>
-        <nav class="navbar navbar-expand-sm navbar-light bg-primary fw-bolder border-bottom box-shadow mb-3">
+        <nav class="navbar navbar-expand-sm navbar-light bg-primary fw-bolder border-bottom box-shadow mb-3" aria-label="@(User.Identity?.IsAuthenticated == true ? "Librarian" : null)">
             <div class="container-fluid">
                 <a class="navbar-brand" asp-controller="Dashboard" asp-action="Index">@Configuration["BrandName"]</a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#librarianNav" aria-controls="librarianNav" aria-expanded="false" aria-label="Toggle navigation">

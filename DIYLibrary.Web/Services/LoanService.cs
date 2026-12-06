@@ -65,7 +65,7 @@ public sealed class LoanService : ILoanService
         var member = await _members.GetByIdAsync(memberId, cancellationToken);
         if (member is null)
         {
-            return LoanResult.Fail("Scan your membership card first.");
+            return LoanResult.Fail("Scan your membership badge first.");
         }
 
         if (!member.IsActive)
@@ -118,7 +118,7 @@ public sealed class LoanService : ILoanService
         var member = await _members.GetByIdAsync(memberId, cancellationToken);
         if (member is null)
         {
-            return BagCheckoutResult.Fail("Scan your membership card first.");
+            return BagCheckoutResult.Fail("Scan your membership badge first.");
         }
 
         if (!member.IsActive)
@@ -218,7 +218,7 @@ public sealed class LoanService : ILoanService
         var member = await _members.GetByIdAsync(memberId, cancellationToken);
         if (member is null || !member.IsActive)
         {
-            return LoanResult.Fail("Scan your membership card first.");
+            return LoanResult.Fail("Scan your membership badge first.");
         }
 
         var loan = await _loans.GetByIdAsync(loanId, cancellationToken);

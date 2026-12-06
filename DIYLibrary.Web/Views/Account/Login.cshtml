@@ -19,14 +19,14 @@
             <i class="bi bi-person-badge-fill text-warning" style="font-size: 5rem;" aria-hidden="true"></i>
             <h1 class="display-4 fw-bold my-4">Librarian</h1>
         </div>
-        <p class="fs-5 text-center">The usual way in is the kiosk scanner: scan your membership card, or a book assigned to you. This form is the same card check if the scanner posts here. Only an active member marked as a librarian can open this area.</p>
+        <p class="fs-5 text-center">The usual way in is the kiosk scanner: scan your membership badge, or a book assigned to you. This form is the same badge check if the scanner posts here. Only an active member marked as a librarian can open this area.</p>
         <form method="post" asp-controller="Account" asp-action="Login" class="theme-panel p-4">
             @Html.AntiForgeryToken()
             <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
             <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
-            <label class="form-label fw-bold fs-4" asp-for="CardBarcode"></label>
-            <input class="form-control form-control-lg mb-3 fs-3" asp-for="CardBarcode" type="password" placeholder="Scan your card" autocomplete="off" autofocus />
-            <span class="text-danger d-block mb-3" asp-validation-for="CardBarcode"></span>
+            <label class="form-label fw-bold fs-4" asp-for="BadgeBarcode"></label>
+            <input class="form-control form-control-lg mb-3 fs-3" asp-for="BadgeBarcode" type="password" placeholder="Scan your badge" autocomplete="off" autofocus />
+            <span class="text-danger d-block mb-3" asp-validation-for="BadgeBarcode"></span>
             <button class="btn btn-warning w-100 rounded-3 fw-bold fs-3 py-3 border border-white border-2" type="submit">Unlock</button>
         </form>
         <p class="mt-4 text-center"><a class="btn btn-danger rounded-3 fw-bold fs-4" href="/">Back to the kiosk</a></p>

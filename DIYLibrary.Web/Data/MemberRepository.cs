@@ -7,7 +7,7 @@ namespace DIYLibrary.Web.Data;
 public interface IMemberRepository
 {
     Task<Member?> GetByIdAsync(long id, CancellationToken cancellationToken = default);
-    Task<Member?> GetByBarcodeAsync(string barcode, CancellationToken cancellationToken = default);
+    Task<Member?> GetByBadgeAsync(string barcode, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Member>> ListAsync(CancellationToken cancellationToken = default);
     Task<int> CountAsync(CancellationToken cancellationToken = default);
     Task<Member> InsertAsync(Member member, CancellationToken cancellationToken = default);
@@ -18,7 +18,7 @@ public interface IMemberRepository
 
 public sealed class MemberRepository : IMemberRepository
 {
-    private const string Columns = "Id, Name, CardBarcode, Email, Phone, IsActive, IsLibrarian, CreatedAt";
+    private const string Columns = "Id, Name, BadgeBarcode, Email, Phone, IsActive, IsLibrarian, CreatedAt";
     private readonly IDbConnectionFactory _db;
 
     public MemberRepository(IDbConnectionFactory db) => _db = db;
@@ -32,12 +32,12 @@ public sealed class MemberRepository : IMemberRepository
             cancellationToken: cancellationToken));
     }
 
-    public async Task<Member?> GetByBarcodeAsync(string barcode, CancellationToken cancellationToken = default)
+    public async Task<Member?> GetByBadgeAsync(string barcode, CancellationToken cancellationToken = default)
     {
-        var normalized = ScanCodes.NormalizeMemberCard(barcode);
+        var normalized = ScanCodes.NormalizeMemberBadge(barcode);
         await using var connection = await _db.OpenAsync(cancellationToken);
         return await connection.QuerySingleOrDefaultAsync<Member>(new CommandDefinition(
-            $"SELECT {Columns} FROM Members WHERE UPPER(CardBarcode) = @normalized",
+            $"SELECT {Columns} FROM Members WHERE UPPER(BadgeBarcode) = @normalized",
             new { normalized },
             cancellationToken: cancellationToken));
     }
@@ -61,14 +61,14 @@ public sealed class MemberRepository : IMemberRepository
 
     public async Task<Member> InsertAsync(Member member, CancellationToken cancellationToken = default)
     {
-        member.CardBarcode = ScanCodes.NormalizeMemberCard(member.CardBarcode);
+        member.BadgeBarcode = ScanCodes.NormalizeMemberBadge(member.BadgeBarcode);
         member.Email = BlankToNull(member.Email);
         member.Phone = BlankToNull(member.Phone);
         await using var connection = await _db.OpenAsync(cancellationToken);
         member.Id = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
             """
-            INSERT INTO Members (Name, CardBarcode, Email, Phone, IsActive, IsLibrarian, CreatedAt)
-            VALUES (@Name, @CardBarcode, @Email, @Phone, @IsActive, @IsLibrarian, @CreatedAt);
+            INSERT INTO Members (Name, BadgeBarcode, Email, Phone, IsActive, IsLibrarian, CreatedAt)
+            VALUES (@Name, @BadgeBarcode, @Email, @Phone, @IsActive, @IsLibrarian, @CreatedAt);
             SELECT last_insert_rowid();
             """,
             member,

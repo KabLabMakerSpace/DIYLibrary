@@ -119,7 +119,7 @@ public sealed class KioskController : Controller
 
         RememberScan(normalized);
 
-        if (ScanCodes.IsMemberCard(normalized))
+        if (ScanCodes.IsMemberBadge(normalized))
         {
             return await FinishWithCardAsync(normalized, cancellationToken);
         }
@@ -242,20 +242,20 @@ public sealed class KioskController : Controller
             return locked;
         }
 
-        var member = await _members.GetByBarcodeAsync(barcode, cancellationToken);
+        var member = await _members.GetByBadgeAsync(barcode, cancellationToken);
         if (member is null)
         {
             _throttle.RecordFailure(AdminLoginThrottle.KeyFor(HttpContext), _time.GetUtcNow());
-            _logger.LogInformation("Unknown membership card scanned.");
+            _logger.LogInformation("Unknown membership badge scanned.");
             await SignOutLibrarianAsync();
-            SetFlash("Card not recognized. Ask a librarian to check the barcode.", "error");
+            SetFlash("Badge not recognized. Ask a librarian to check the barcode.", "error");
             return RedirectToAction(nameof(Checkout));
         }
 
         if (!member.IsActive)
         {
             await SignOutLibrarianAsync();
-            SetFlash("This membership card is inactive.", "error");
+            SetFlash("This membership badge is inactive.", "error");
             return RedirectToAction(nameof(Checkout));
         }
 
@@ -271,7 +271,7 @@ public sealed class KioskController : Controller
         }
 
         HttpContext.Session.SetString(KioskSession.MemberId, member.Id.ToString(CultureInfo.InvariantCulture));
-        await _events.AddAsync(LibraryEventType.MemberLogin, member.Id, null, "Card scanned at the kiosk.", _time.GetUtcNow(), cancellationToken);
+        await _events.AddAsync(LibraryEventType.MemberLogin, member.Id, null, "Badge scanned at the kiosk.", _time.GetUtcNow(), cancellationToken);
 
         if (bag.Count == 0)
         {

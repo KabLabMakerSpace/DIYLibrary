@@ -4,7 +4,7 @@ using DIYLibrary.Web.Middleware;
 using DIYLibrary.Web.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
-// --add-librarian <card> [name] flags a member as a librarian, creating the member if the card is new.
+// --add-librarian <badge> [name] flags a member as a librarian, creating the member if the badge is new.
 // It is how the first librarian is set up on a fresh install, before anyone can open the admin area.
 LibrarianCommand? librarianCommand = null;
 if (args.Length > 0 && string.Equals(args[0], LibrarianCommand.Flag, StringComparison.Ordinal))
@@ -12,7 +12,7 @@ if (args.Length > 0 && string.Equals(args[0], LibrarianCommand.Flag, StringCompa
     librarianCommand = LibrarianCommand.Parse(args);
     if (librarianCommand is null)
     {
-        Console.Error.WriteLine($"Usage: DIYLibrary.Web {LibrarianCommand.Flag} <card barcode starting with M-> [\"Full Name\"]");
+        Console.Error.WriteLine($"Usage: DIYLibrary.Web {LibrarianCommand.Flag} <badge barcode starting with M-> [\"Full Name\"]");
         Environment.ExitCode = 1;
         return;
     }

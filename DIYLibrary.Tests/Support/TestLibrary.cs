@@ -61,7 +61,7 @@ public sealed class TestLibrary : IDisposable
         Members.InsertAsync(new Member
         {
             Name = name,
-            CardBarcode = barcode,
+            BadgeBarcode = barcode,
             IsActive = active,
             IsLibrarian = librarian,
             CreatedAt = Clock.GetUtcNow()

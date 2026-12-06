@@ -1,9 +1,5 @@
 @model KioskHomeViewModel
 <div class="kiosk-main text-center">
-    <div class="d-flex justify-content-between align-items-start mb-2">
-        <div class="fw-bolder h1">@Configuration["BrandName"]</div>
-    </div>
-
     <a asp-action="Checkout" class="text-decoration-none text-dark d-inline-block">
         <h1 class="display-3 fw-bold m-3">Touch To Borrow</h1>
         <span class="btn btn-warning rounded-circle fw-bold border border-white border-3 kiosk-start">Start</span>
@@ -11,7 +7,6 @@
             <i class="bi bi-hand-index" style="font-size: 4rem;" aria-hidden="true"></i>
         </span>
     </a>
-
     <h2 class="fs-3 fw-bold mt-4 mb-3">Highlights</h2>
     @if (Model.CatalogCount == 0)
     {
@@ -42,6 +37,7 @@
             <p class="repo-card-app-caption fw-bold mb-0 mt-2">DIYLibrary</p>
             <p class="repo-card-app-caption fw-bold mb-0 mt-2">dotnet 10 MVC App<br />made with Copilot</p>
             <p class="fw-bold mb-0 mt-2">KabLabMakerSpace/DIYLibrary</p>
+            <p class="mb-0">Scan to visit the repository</p>
         </div>
     </div>
 </div>

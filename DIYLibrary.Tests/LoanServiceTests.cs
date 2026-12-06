@@ -77,7 +77,7 @@ public sealed class LoanServiceTests
         var unknown = await library.Loans.ToggleAsync(active.Id, "04DOESNOTEXIST");
 
         Assert.Equal("This membership is inactive.", inactive.Message);
-        Assert.Equal("Scan your membership card first.", missing.Message);
+        Assert.Equal("Scan your membership badge first.", missing.Message);
         Assert.Equal("That tag or ISBN is not in the catalog.", unknown.Message);
     }
 

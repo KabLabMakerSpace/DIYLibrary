@@ -61,7 +61,7 @@ public sealed class DevelopmentSeeder
         await _members.InsertAsync(new Member
         {
             Name = SampleCatalog.AdaName,
-            CardBarcode = SampleCatalog.AdaBarcode,
+            BadgeBarcode = SampleCatalog.AdaBarcode,
             Email = SampleCatalog.AdaEmail,
             IsActive = true,
             CreatedAt = now
@@ -69,7 +69,7 @@ public sealed class DevelopmentSeeder
         var grace = await _members.InsertAsync(new Member
         {
             Name = SampleCatalog.GraceName,
-            CardBarcode = SampleCatalog.GraceBarcode,
+            BadgeBarcode = SampleCatalog.GraceBarcode,
             Email = SampleCatalog.GraceEmail,
             IsActive = true,
             IsLibrarian = true,
@@ -100,7 +100,7 @@ public sealed class DevelopmentSeeder
             return;
         }
 
-        var grace = await _members.GetByBarcodeAsync(SampleCatalog.GraceBarcode, cancellationToken);
+        var grace = await _members.GetByBadgeAsync(SampleCatalog.GraceBarcode, cancellationToken);
         if (grace is not null)
         {
             await _members.SetLibrarianAsync(grace.Id, true, cancellationToken);

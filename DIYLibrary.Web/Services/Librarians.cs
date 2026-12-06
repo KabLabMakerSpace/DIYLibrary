@@ -53,19 +53,19 @@ public static class LibrarianSession
 
 /// <summary>
 /// Command line: <c>DIYLibrary.Web --add-librarian M-0001 "Full Name"</c>.
-/// Flags an existing member as a librarian (and reactivates them), or creates the member when the card is new.
+/// Flags an existing member as a librarian (and reactivates them), or creates the member when the badge is new.
 /// </summary>
 public sealed class LibrarianCommand
 {
     public const string Flag = "--add-librarian";
 
-    private LibrarianCommand(string cardBarcode, string? name)
+    private LibrarianCommand(string badgeBarcode, string? name)
     {
-        CardBarcode = cardBarcode;
+        BadgeBarcode = badgeBarcode;
         Name = name;
     }
 
-    public string CardBarcode { get; }
+    public string BadgeBarcode { get; }
     public string? Name { get; }
 
     public static LibrarianCommand? Parse(string[] args)
@@ -75,14 +75,14 @@ public sealed class LibrarianCommand
             return null;
         }
 
-        var card = ScanCodes.Normalize(args[1]);
-        if (!ScanCodes.IsMemberCard(card))
+        var badge = ScanCodes.Normalize(args[1]);
+        if (!ScanCodes.IsMemberBadge(badge))
         {
             return null;
         }
 
         var name = args.Length == 3 ? args[2].Trim() : null;
-        return new LibrarianCommand(card, string.IsNullOrEmpty(name) ? null : name);
+        return new LibrarianCommand(badge, string.IsNullOrEmpty(name) ? null : name);
     }
 
     public async Task<int> RunAsync(IServiceProvider services, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
@@ -91,32 +91,32 @@ public sealed class LibrarianCommand
         var events = services.GetRequiredService<IEventRepository>();
         var time = services.GetRequiredService<TimeProvider>();
 
-        var member = await members.GetByBarcodeAsync(CardBarcode, cancellationToken);
+        var member = await members.GetByBadgeAsync(BadgeBarcode, cancellationToken);
         if (member is null)
         {
             if (Name is null)
             {
-                await error.WriteLineAsync($"No member has card {ScanCodes.NormalizeMemberCard(CardBarcode)}. Pass a name to create one: {Flag} {CardBarcode} \"Full Name\"");
+                await error.WriteLineAsync($"No member has badge {ScanCodes.NormalizeMemberBadge(BadgeBarcode)}. Pass a name to create one: {Flag} {BadgeBarcode} \"Full Name\"");
                 return 1;
             }
 
             member = await members.InsertAsync(new Member
             {
                 Name = Name,
-                CardBarcode = CardBarcode,
+                BadgeBarcode = BadgeBarcode,
                 IsActive = true,
                 IsLibrarian = true,
                 CreatedAt = time.GetUtcNow()
             }, cancellationToken);
             await events.AddAsync(LibraryEventType.MemberCreated, member.Id, null, $"Added librarian {member.Name} from the command line.", time.GetUtcNow(), cancellationToken);
-            await output.WriteLineAsync($"Added {member.Name} ({member.CardBarcode}) as a librarian.");
+            await output.WriteLineAsync($"Added {member.Name} ({member.BadgeBarcode}) as a librarian.");
             return 0;
         }
 
         await members.SetLibrarianAsync(member.Id, true, cancellationToken);
         await members.SetActiveAsync(member.Id, true, cancellationToken);
         await events.AddAsync(LibraryEventType.MemberUpdated, member.Id, null, $"Made {member.Name} a librarian from the command line.", time.GetUtcNow(), cancellationToken);
-        await output.WriteLineAsync($"{member.Name} ({member.CardBarcode}) is now a librarian.");
+        await output.WriteLineAsync($"{member.Name} ({member.BadgeBarcode}) is now a librarian.");
         return 0;
     }
 }

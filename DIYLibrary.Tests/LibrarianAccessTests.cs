@@ -16,8 +16,8 @@ public sealed class LibrarianAccessTests
         var retired = await library.AddMemberAsync("Retired Librarian", "M-1003", active: false, librarian: true);
         var authenticator = new LibrarianAuthenticator(library.Members, library.Books);
 
-        Assert.Null(await authenticator.FindLibrarianAsync(ada.CardBarcode));
-        Assert.Null(await authenticator.FindLibrarianAsync(retired.CardBarcode));
+        Assert.Null(await authenticator.FindLibrarianAsync(ada.BadgeBarcode));
+        Assert.Null(await authenticator.FindLibrarianAsync(retired.BadgeBarcode));
         Assert.Null(await authenticator.FindLibrarianAsync("M-9999"));
         Assert.Null(await authenticator.FindLibrarianAsync("04A1B2C3D4E5F6"));
         Assert.Null(await authenticator.FindLibrarianAsync(""));
@@ -71,7 +71,7 @@ public sealed class LibrarianAccessTests
         Assert.Equal(1, await library.Members.CountActiveLibrariansAsync());
 
         await library.Members.SetLibrarianAsync(ada.Id, false);
-        Assert.False((await library.Members.GetByBarcodeAsync("M-1001"))!.IsLibrarian);
+        Assert.False((await library.Members.GetByBadgeAsync("M-1001"))!.IsLibrarian);
         Assert.Equal(0, await library.Members.CountActiveLibrariansAsync());
     }
 
@@ -97,11 +97,11 @@ public sealed class LibrarianAccessTests
 
         var unknown = LibrarianCommand.Parse(["--add-librarian", "M-2000"])!;
         Assert.Equal(1, await unknown.RunAsync(services, TextWriter.Null, TextWriter.Null));
-        Assert.Null(await library.Members.GetByBarcodeAsync("M-2000"));
+        Assert.Null(await library.Members.GetByBadgeAsync("M-2000"));
 
         var create = LibrarianCommand.Parse(["--add-librarian", "M-2000", "Hedy Lamarr"])!;
         Assert.Equal(0, await create.RunAsync(services, TextWriter.Null, TextWriter.Null));
-        var created = (await library.Members.GetByBarcodeAsync("M-2000"))!;
+        var created = (await library.Members.GetByBadgeAsync("M-2000"))!;
         Assert.Equal("Hedy Lamarr", created.Name);
         Assert.True(created.IsLibrarian);
         Assert.Equal(2, await library.Members.CountActiveLibrariansAsync());

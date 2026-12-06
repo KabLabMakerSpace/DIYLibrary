@@ -4,10 +4,10 @@ namespace DIYLibrary.Web.Models;
 
 public sealed class LibrarianLoginForm
 {
-    [Required(ErrorMessage = "Scan your librarian membership card.")]
+    [Required(ErrorMessage = "Scan your librarian membership badge.")]
     [StringLength(64)]
-    [Display(Name = "Librarian card")]
-    public string CardBarcode { get; set; } = "";
+    [Display(Name = "Librarian badge")]
+    public string BadgeBarcode { get; set; } = "";
 }
 
 public sealed class MemberForm
@@ -16,10 +16,10 @@ public sealed class MemberForm
     [StringLength(120)]
     public string Name { get; set; } = "";
 
-    [Required(ErrorMessage = "A card barcode is required.")]
+    [Required(ErrorMessage = "A badge barcode is required.")]
     [StringLength(64)]
-    [Display(Name = "Card barcode")]
-    public string CardBarcode { get; set; } = "";
+    [Display(Name = "Badge barcode")]
+    public string BadgeBarcode { get; set; } = "";
 
     [EmailAddress(ErrorMessage = "That email address does not look valid.")]
     [StringLength(200)]

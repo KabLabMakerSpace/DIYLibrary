@@ -11,11 +11,11 @@ public static class ScanCodes
 
     public static string Normalize(string? code) => (code ?? "").Trim();
 
-    public static bool IsMemberCard(string code) =>
+    public static bool IsMemberBadge(string code) =>
         code.StartsWith(MemberPrefix, StringComparison.OrdinalIgnoreCase)
         && code.Length > MemberPrefix.Length;
 
-    public static string NormalizeMemberCard(string code) => Normalize(code).ToUpperInvariant();
+    public static string NormalizeMemberBadge(string code) => Normalize(code).ToUpperInvariant();
 }
 
 public static class LibraryClock

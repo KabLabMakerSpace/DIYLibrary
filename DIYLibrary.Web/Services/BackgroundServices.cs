@@ -196,7 +196,7 @@ public interface ILibrarianAuthenticator
 
     /// <summary>
     /// Resolves a kiosk scan to an active librarian.
-    /// A membership card matches <see cref="FindLibrarianAsync"/>.
+    /// A membership badge matches <see cref="FindLibrarianAsync"/>.
     /// A book matches only when its RFID tag is assigned to an active librarian.
     /// An ISBN never matches, and a book that is merely on loan does not match.
     /// </summary>
@@ -205,7 +205,7 @@ public interface ILibrarianAuthenticator
 
 /// <summary>
 /// A librarian is an active member whose IsLibrarian flag is set.
-/// They sign in by scanning their own card, or a book copy assigned to them, at the kiosk.
+/// They sign in by scanning their own badge, or a book copy assigned to them, at the kiosk.
 /// </summary>
 public sealed class LibrarianAuthenticator : ILibrarianAuthenticator
 {
@@ -218,22 +218,22 @@ public sealed class LibrarianAuthenticator : ILibrarianAuthenticator
         _books = books;
     }
 
-    public async Task<Member?> FindLibrarianAsync(string cardBarcode, CancellationToken cancellationToken = default)
+    public async Task<Member?> FindLibrarianAsync(string badgeBarcode, CancellationToken cancellationToken = default)
     {
-        var code = ScanCodes.Normalize(cardBarcode);
-        if (!ScanCodes.IsMemberCard(code))
+        var code = ScanCodes.Normalize(badgeBarcode);
+        if (!ScanCodes.IsMemberBadge(code))
         {
             return null;
         }
 
-        var member = await _members.GetByBarcodeAsync(code, cancellationToken);
+        var member = await _members.GetByBadgeAsync(code, cancellationToken);
         return member is { IsActive: true, IsLibrarian: true } ? member : null;
     }
 
     public async Task<Member?> FindLibrarianByScanAsync(string code, CancellationToken cancellationToken = default)
     {
         var normalized = ScanCodes.Normalize(code);
-        if (ScanCodes.IsMemberCard(normalized))
+        if (ScanCodes.IsMemberBadge(normalized))
         {
             return await FindLibrarianAsync(normalized, cancellationToken);
         }

@@ -105,12 +105,12 @@ public sealed class AccountController : Controller
             return View(new LibrarianLoginForm());
         }
 
-        var librarian = await _librarians.FindLibrarianAsync(form.CardBarcode, cancellationToken);
+        var librarian = await _librarians.FindLibrarianAsync(form.BadgeBarcode, cancellationToken);
         if (librarian is null)
         {
             _throttle.RecordFailure(key, now);
             _logger.LogInformation("Librarian sign-in rejected.");
-            ModelState.AddModelError(string.Empty, "That card is not a librarian card. Ask a librarian to set the Librarian flag on your membership.");
+            ModelState.AddModelError(string.Empty, "That badge is not a librarian badge. Ask a librarian to set the Librarian flag on your membership.");
             return View(new LibrarianLoginForm());
         }
 
@@ -372,9 +372,9 @@ public sealed class MembersController : Controller
             return View(form);
         }
 
-        if (!ScanCodes.IsMemberCard(form.CardBarcode))
+        if (!ScanCodes.IsMemberBadge(form.BadgeBarcode))
         {
-            ModelState.AddModelError(nameof(form.CardBarcode), "Membership barcodes start with M-.");
+            ModelState.AddModelError(nameof(form.BadgeBarcode), "Membership badge barcodes start with M-.");
             return View(form);
         }
 
@@ -383,7 +383,7 @@ public sealed class MembersController : Controller
             var member = await _members.InsertAsync(new Member
             {
                 Name = form.Name.Trim(),
-                CardBarcode = form.CardBarcode,
+                BadgeBarcode = form.BadgeBarcode,
                 Email = form.Email,
                 Phone = form.Phone,
                 IsActive = true,
@@ -402,7 +402,7 @@ public sealed class MembersController : Controller
         }
         catch (SqliteException ex) when (SqliteErrors.IsConstraint(ex))
         {
-            ModelState.AddModelError(nameof(form.CardBarcode), "That card barcode is already registered.");
+            ModelState.AddModelError(nameof(form.BadgeBarcode), "That badge barcode is already registered.");
             return View(form);
         }
     }
