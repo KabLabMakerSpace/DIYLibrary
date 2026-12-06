@@ -1,6 +1,3 @@
 ﻿@{
-    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
-    Layout = controller is "Account" or "Dashboard" or "Books" or "Members" or "Loans"
-        ? "_AdminLayout"
-        : "_KioskLayout";
+    Layout = "_AdminLayout";
 }
