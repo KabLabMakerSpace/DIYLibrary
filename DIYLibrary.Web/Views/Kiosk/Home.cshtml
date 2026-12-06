@@ -38,7 +38,10 @@ s
             </div>
         }
         <div class="gallery-card">
-            @Html.Raw(RepoQr.Markup)
+            <p class="repo-card-header fw-bold mb-1">About this app: dotnet 10 MVC App made with Copilot assistance</p>
+            <div class="repo-card">
+                @Html.Raw(RepoQr.Markup)
+            </div>
             <p class="fw-bold mb-0 mt-2">KabLabMakerSpace/DIYLibrary</p>
             <p class="mb-0">Scan to visit the repository</p>
         </div>

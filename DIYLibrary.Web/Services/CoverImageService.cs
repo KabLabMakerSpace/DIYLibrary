@@ -108,14 +108,44 @@ public sealed class CoverImageService : ICoverImageService
                 return null;
             }
 
-            using var response = await _http.GetAsync(url, cancellationToken);
-            if (!response.IsSuccessStatusCode)
+            var currentUrl = url;
+            for (var redirect = 0; redirect < 5; redirect++)
             {
-                return null;
+                if (!await CoverUrlPolicy.ResolvesToPublicHostAsync(currentUrl, _addresses, cancellationToken))
+                {
+                    _logger.LogInformation("Refused cover URL {Url} because the host is not a public address.", currentUrl);
+                    return null;
+                }
+
+                using var response = await _http.GetAsync(currentUrl, cancellationToken);
+                if ((int)response.StatusCode is >= 300 and < 400)
+                {
+                    if (response.Headers.Location is null)
+                    {
+                        return null;
+                    }
+
+                    if (!Uri.TryCreate(new Uri(currentUrl), response.Headers.Location, out var redirectUri)
+                        || !CoverUrlPolicy.IsAllowedHttps(redirectUri.AbsoluteUri, _allowedHosts))
+                    {
+                        _logger.LogInformation("Refused cover redirect to {Url}.", response.Headers.Location);
+                        return null;
+                    }
+
+                    currentUrl = redirectUri.AbsoluteUri;
+                    continue;
+                }
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    return null;
+                }
+
+                var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+                return IsUsableImage(bytes) ? bytes : null;
             }
 
-            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-            return IsUsableImage(bytes) ? bytes : null;
+            return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {

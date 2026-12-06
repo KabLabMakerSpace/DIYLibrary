@@ -91,7 +91,16 @@ public static class CoverUrlPolicy
         var allowed = false;
         foreach (var host in allowedHosts ?? [])
         {
-            if (string.Equals(host.Trim(), uri.IdnHost, StringComparison.OrdinalIgnoreCase))
+            var pattern = host.Trim().TrimStart('*');
+            if (pattern.Length == 0)
+            {
+                continue;
+            }
+
+            if (host.TrimStart().StartsWith("*.", StringComparison.Ordinal)
+                ? uri.IdnHost.EndsWith(pattern, StringComparison.OrdinalIgnoreCase)
+                  && !string.Equals(uri.IdnHost, pattern.TrimStart('.'), StringComparison.OrdinalIgnoreCase)
+                : string.Equals(pattern, uri.IdnHost, StringComparison.OrdinalIgnoreCase))
             {
                 allowed = true;
                 break;
