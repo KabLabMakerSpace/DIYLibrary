@@ -63,6 +63,36 @@ body.kiosk {
   justify-content: center;
 }
 
+.gallery-shell {
+  position: relative;
+}
+
+.gallery-scroll-button {
+  position: absolute;
+  top: 42%;
+  z-index: 10;
+  width: 3.25rem;
+  height: 3.25rem;
+  border: 3px solid #212529;
+  border-radius: 50%;
+  background: #fff;
+  color: #212529;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.75rem;
+  box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.25);
+  transform: translateY(-50%);
+}
+
+.gallery-scroll-prev {
+  left: -0.25rem;
+}
+
+.gallery-scroll-next {
+  right: -0.25rem;
+}
+
 .cover-grid {
   display: flex;
   gap: 1.25rem;
@@ -127,6 +157,13 @@ input:focus-visible {
   .kiosk-dock .form-control,
   .kiosk-dock .btn {
     min-height: 64px;
+  }
+
+  .gallery-scroll-button {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-width: 2px;
+    font-size: 1.25rem;
   }
 
   .cover-grid {

@@ -2,8 +2,6 @@
 <div class="kiosk-main text-center">
     <div class="d-flex justify-content-between align-items-start mb-2">
         <div class="fw-bolder h1">@Configuration["BrandName"]</div>
-
-s
     </div>
 
     <a asp-action="Checkout" class="text-decoration-none text-dark d-inline-block">
@@ -28,7 +26,12 @@ s
         <p class="fs-5">These copies are available. Tap Start, then scan the book. A cover does not check that book out.</p>
     } *@
 
-    <div class="cover-grid text-start" data-book-gallery>
+    <div class="gallery-shell">
+        <button type="button" class="gallery-scroll-button gallery-scroll-prev" data-gallery-direction="prev" aria-label="Previous gallery items">
+            <i class="bi bi-chevron-left" aria-hidden="true"></i>
+        </button>
+
+        <div class="cover-grid text-start" data-book-gallery>
         @foreach (var book in Model.Books)
         {
             <div class="gallery-card">
@@ -45,5 +48,10 @@ s
             <p class="fw-bold mb-0 mt-2">KabLabMakerSpace/DIYLibrary</p>
             <p class="mb-0">Scan to visit the repository</p>
         </div>
+        </div>
+
+        <button type="button" class="gallery-scroll-button gallery-scroll-next" data-gallery-direction="next" aria-label="Next gallery items">
+            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+        </button>
     </div>
 </div>

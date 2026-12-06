@@ -264,6 +264,21 @@
         resetGalleryTimer();
       });
 
+      gallery.parentElement.querySelectorAll("[data-gallery-direction]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          pauseGalleryTimer();
+
+          var cardGap = parseFloat(window.getComputedStyle(gallery).gap) || 0;
+          var advance = cards[0].getBoundingClientRect().width + cardGap;
+          var currentCard = Math.max(0, Math.min(cards.length - 1, Math.round(gallery.scrollLeft / advance)));
+          var direction = button.getAttribute("data-gallery-direction") === "next" ? 1 : -1;
+          var targetCard = Math.max(0, Math.min(cards.length - 1, currentCard + direction));
+
+          gallery.scrollTo({ left: targetCard * advance, behavior: "smooth" });
+          resetGalleryTimer();
+        });
+      });
+
       gallery.addEventListener("wheel", function (event) {
         event.preventDefault();
         var wheelDistance = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
