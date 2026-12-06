@@ -126,7 +126,7 @@ input:focus-visible {
 }
 
 .repo-card {
-  width: 75%;
+  width: 85%;
   aspect-ratio: 1;
   margin-inline: auto;
   background: #86b6fe;
