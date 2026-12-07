@@ -79,6 +79,32 @@ public sealed class BookBarcodeEditTests : IAsyncDisposable
         Assert.Contains(SampleCatalog.NormanIsbn, books, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_membership_badge_cannot_be_saved_as_a_book_barcode()
+    {
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = true,
+            HandleCookies = true
+        });
+        var checkout = await client.GetStringAsync("/Kiosk/Checkout");
+        await PostFormAsync(client, "/Kiosk/Scan", checkout, new Dictionary<string, string>
+        {
+            ["code"] = SampleCatalog.LibrarianBarcode
+        });
+
+        var edit = await client.GetStringAsync("/Books/Edit/1");
+        var rejected = await PostFormAsync(client, "/Books/Edit/1", edit, new Dictionary<string, string>
+        {
+            ["Isbn"] = "M-12"
+        });
+
+        Assert.Contains("cannot start with M-", rejected, StringComparison.Ordinal);
+        var books = await client.GetStringAsync("/Books");
+        Assert.Contains(SampleCatalog.NormanIsbn, books, StringComparison.Ordinal);
+        Assert.DoesNotContain("M-12", books, StringComparison.Ordinal);
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _factory.DisposeAsync();

@@ -190,6 +190,12 @@ public sealed class BooksController : Controller
             return View(form);
         }
 
+        if (ScanCodes.IsMemberBadge(form.Isbn ?? ""))
+        {
+            ModelState.AddModelError(nameof(form.Isbn), "Book barcodes cannot start with M-. That prefix is reserved for membership badges.");
+            return View(form);
+        }
+
         var book = await _books.InsertAsync(new Book
         {
             Title = form.Title.Trim(),
@@ -252,6 +258,10 @@ public sealed class BooksController : Controller
         if (barcode.Length == 0)
         {
             ModelState.AddModelError(nameof(form.Isbn), "A barcode is required so this copy can be scanned.");
+        }
+        else if (ScanCodes.IsMemberBadge(barcode))
+        {
+            ModelState.AddModelError(nameof(form.Isbn), "Book barcodes cannot start with M-. That prefix is reserved for membership badges.");
         }
 
         if (!ModelState.IsValid)

@@ -28,6 +28,7 @@ public static class IsbnCodes
 
     public static bool IsValidIsbn13(string compact) =>
         compact.Length == 13
+        && (compact.StartsWith("978", StringComparison.Ordinal) || compact.StartsWith("979", StringComparison.Ordinal))
         && compact.All(char.IsAsciiDigit)
         && CheckDigit13(compact.AsSpan(0, 12)) == compact[12];
 

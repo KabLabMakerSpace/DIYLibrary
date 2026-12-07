@@ -69,6 +69,21 @@ public sealed class LoanServiceTests
     }
 
     [Fact]
+    public async Task A_product_barcode_is_not_matched_by_isbn_hyphen_rules()
+    {
+        using var library = new TestLibrary();
+        var member = await library.AddMemberAsync("Ada Lovelace", "M-1001");
+        var book = await library.AddBookAsync("Widget", "4006381333931");
+
+        var hyphenated = await library.Loans.ToggleAsync(member.Id, "400-6381333931");
+        var exact = await library.Loans.ToggleAsync(member.Id, "4006381333931");
+
+        Assert.Equal("That barcode is not in the catalog.", hyphenated.Message);
+        Assert.Equal(LoanAction.Borrowed, exact.Action);
+        Assert.Equal(book.Id, exact.Book!.Id);
+    }
+
+    [Fact]
     public async Task Second_member_cannot_take_an_open_loan()
     {
         using var library = new TestLibrary();

@@ -28,6 +28,8 @@ public sealed class IsbnCodesTests
         Assert.Empty(IsbnCodes.EquivalentIsbns("B-2"));
         Assert.Empty(IsbnCodes.EquivalentIsbns("04TAGONLY000001"));
         Assert.Empty(IsbnCodes.EquivalentIsbns("0804429570"));
+        Assert.Empty(IsbnCodes.EquivalentIsbns("4006381333931"));
+        Assert.Empty(IsbnCodes.EquivalentIsbns("400-6381333931"));
     }
 
     [Fact]

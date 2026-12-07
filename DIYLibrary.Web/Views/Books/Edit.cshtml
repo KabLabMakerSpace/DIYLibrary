@@ -14,7 +14,7 @@
     <div class="mb-3">
         <label class="form-label" asp-for="Isbn"></label>
         <input class="form-control" asp-for="Isbn" autocomplete="off" />
-        <p class="form-text">ISBN-10 or ISBN-13, with or without hyphens. An ISBN-10 may end in X. Scanning this code checks the copy out or returns an open loan.</p>
+        <p class="form-text">ISBN-10 or ISBN-13, with or without hyphens. An ISBN-10 may end in X. Scanning this code checks the copy out or returns an open loan. It cannot start with M-, because that prefix is a membership badge.</p>
         <span class="text-danger" asp-validation-for="Isbn"></span>
     </div>
     <button class="btn btn-warning rounded-3 fw-bold border border-white border-2" type="submit">Save barcode</button>

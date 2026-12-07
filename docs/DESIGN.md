@@ -194,7 +194,7 @@ erDiagram
 ### Key SQL constraints
 
 - `Members.CardBarcode` is unique. The app stores it uppercased, so `m-1001` and `M-1001` are the same card.
-- `Books.Isbn` is the barcode the kiosk matches. Hyphens and spaces are ignored. An ISBN-10 check digit of `X` matches in either case, and a valid ISBN-10 matches its ISBN-13 (the `978` form). Several copies may share one ISBN. Migration `006_BackfillScanCodes.sql` gives a copy with no barcode the internal code `B-` plus its id, so an open loan on that copy can still be returned. A librarian can replace that code from the book list.
+- `Books.Isbn` is the barcode the kiosk matches. Hyphens and spaces are ignored only for a real ISBN: ISBN-10, or ISBN-13 beginning with `978` or `979`. An ISBN-10 check digit of `X` matches in either case, and a valid ISBN-10 matches its `978` ISBN-13. A product barcode that merely has an EAN-13 check digit is matched as typed. Several copies may share one ISBN. A book barcode cannot start with `M-`, because the kiosk treats that prefix as a membership badge. Migration `006_BackfillScanCodes.sql` gives a copy with no barcode an internal code, preferring `B-` plus its id and choosing `B-{id}-1`, `B-{id}-2`, and so on when that code is already in use, so an open loan on that copy can still be returned. A librarian can replace that code from the book list.
 - `Books.Status` is `Available` or `OnLoan`.
 - `Loans.BookId` and `Loans.MemberId` are foreign keys. `PRAGMA foreign_keys = ON` is set on every connection.
 - A book has at most one open loan. That is a partial unique index, not an application convention:
@@ -311,7 +311,7 @@ The same barcode posted again within 400ms is ignored. That absorbs the extra En
 - Keys that land outside the field are buffered. If they arrive faster than 50ms apart and end in Enter, the script puts that buffer in the field and submits it. That is the keyboard-wedge path when focus has slipped.
 - Scanners should be programmed with an Enter suffix and no prefix. The kiosk trims the code and uppercases it.
 
-Card versus book is a prefix check, not a hidden mode. `M-` followed by more characters is a membership badge. Anything else is a book barcode. ISBNs may contain hyphens or spaces. Lookup keeps a final `X`, ignores its case, and treats a valid ISBN-10 and its ISBN-13 as the same code. When one ISBN matches several copies, the kiosk returns the copy this member already has out, or otherwise adds the available copy with the lowest copy number.
+Card versus book is a prefix check, not a hidden mode. `M-` followed by more characters is a membership badge. Anything else is a book barcode. ISBNs may contain hyphens or spaces. Lookup keeps a final `X`, ignores its case, and treats a valid ISBN-10 and its `978` ISBN-13 as the same code. Other 13-digit product barcodes are not rewritten. When one ISBN matches several copies, the kiosk returns the copy this member already has out, or otherwise adds the available copy with the lowest copy number.
 
 ## Admin features
 

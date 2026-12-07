@@ -144,6 +144,52 @@ public sealed class MigrationTests
         }
     }
 
+    [Fact]
+    public async Task Backfill_does_not_reuse_a_barcode_another_copy_already_has()
+    {
+        var root = Directory.CreateTempSubdirectory("diylibrary-backfill-clash-").FullName;
+        try
+        {
+            var options = Options.Create(new LibraryOptions
+            {
+                DatabasePath = Path.Combine(root, "library.db")
+            });
+            var db = new DbConnectionFactory(options, new TestHostEnvironment(root));
+            await ApplyScriptsBeforeRfidDropAsync(db);
+
+            await using (var connection = await db.OpenAsync())
+            {
+                await connection.ExecuteAsync(
+                    """
+                    INSERT INTO Books (Isbn, Title, CopyNumber, RfidTagId, Status, AddedAt)
+                    VALUES ('b-2', 'Already labeled', 1, '04AAA', 'Available', '2026-01-01T00:00:00+00:00');
+                    INSERT INTO Books (Isbn, Title, CopyNumber, RfidTagId, Status, AddedAt)
+                    VALUES (NULL, 'Needs a code', 1, '04BBB', 'Available', '2026-01-01T00:00:00+00:00');
+                    """);
+            }
+
+            await new MigrationRunner(db, NullLogger<MigrationRunner>.Instance).ApplyAsync();
+
+            var books = new BookRepository(db);
+            Assert.Equal("b-2", (await books.GetByIdAsync(1))!.Isbn);
+            Assert.Equal("B-2-1", (await books.GetByIdAsync(2))!.Isbn);
+
+            var matches = await books.FindAllByScanCodeAsync("B-2-1");
+            Assert.Equal(2, Assert.Single(matches).Id);
+            Assert.Equal(1, Assert.Single(await books.FindAllByScanCodeAsync("B-2")).Id);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(root, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
     private static async Task ApplyScriptsBeforeRfidDropAsync(IDbConnectionFactory db)
     {
         var assembly = typeof(MigrationRunner).Assembly;
