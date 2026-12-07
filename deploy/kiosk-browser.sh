@@ -21,6 +21,9 @@ else
   exit 1
 fi
 
+# --touch-events=enabled makes the official touchscreen report touches.
+# Without it, Chromium on Raspberry Pi OS often turns a finger into mouse
+# clicks only, so a swipe cannot drag the cover gallery.
 exec "$BROWSER" \
   --kiosk \
   --incognito \
@@ -30,4 +33,5 @@ exec "$BROWSER" \
   --disable-translate \
   --check-for-update-interval=31536000 \
   --autoplay-policy=no-user-gesture-required \
+  --touch-events=enabled \
   "$URL"

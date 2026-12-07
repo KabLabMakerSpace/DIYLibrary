@@ -25,7 +25,7 @@
         @foreach (var book in Model.Books)
         {
             <div class="gallery-card">
-                <img src="@Url.Action("Cover", "Kiosk", new { id = book.Id })" alt="@book.Title" />
+                <img src="@Url.Action("Cover", "Kiosk", new { id = book.Id })" alt="@book.Title" draggable="false" />
                 <p class="fw-bold mb-0 mt-2">@book.Title</p>
                 <p class="mb-0">@(book.Author ?? "")</p>
             </div>
