@@ -323,6 +323,7 @@ Card versus book is a prefix check, not a hidden mode. `M-` followed by more cha
 - Librarians can add a book (title, author, ISBN, copy number, cover URL) and add a member, optionally as a librarian. Member barcodes must start with `M-`.
 - Librarians can deactivate or reactivate a member, and make a member a librarian or remove the flag. Deactivate is the way to retire a card; rows are not deleted, so loan history stays intact. The last active librarian cannot be deactivated or lose the flag.
 - The loans page lists every open loan and can mark one returned when a barcode will not scan.
+- A signed-in librarian sees **Reboot** in the menu. It opens a confirm page. **Restart the Pi** posts to `/Dashboard/Reboot` and asks systemd to reboot. Cancel goes back to the overview. The menu item is hidden until a librarian is signed in.
 - ISBN lookup on the add-book form calls `OpenLibraryClient`. Today that client is a stub and the page says to type the title by hand.
 
 In Development the seeder makes Grace Hopper (`M-1002`) a librarian and fills the shelf with sample books. Covers are `https://covers.openlibrary.org/b/isbn/{isbn}-L.jpg`. A later startup inserts only ISBNs that are not already stored, matched on digits, so the original rows stay put. On a new install, add the first librarian from the command line (see Configuration).
@@ -348,7 +349,7 @@ The backup uses the SQLite online backup API so a writer in the middle of a chec
 | `Library:LoanDays` | `14` | Length of a new loan |
 | `Library:KioskTimeoutSeconds` | `30` | Idle logout. Minimum 5 |
 | `Library:Smtp:*` | empty host, port 587 | Reminder mail settings. Email is not implemented |
-| `Library:Covers:AllowedHosts` | `covers.openlibrary.org` | Hosts allowed for https cover downloads |
+| `Library:Covers:AllowedHosts` | `covers.openlibrary.org` | Hosts allowed for saved cover URLs and the first download request |
 | `Library:Backup:TargetDirectory` | `data/backups` | Snapshot folder |
 | `Library:Backup:HourLocal` | `2` | Local hour for the snapshot |
 | `Library:Reminder:HourLocal` | `2` | Local hour for the overdue pass |
@@ -376,7 +377,7 @@ dotnet publish DIYLibrary.Web -c Release -r linux-arm64 --self-contained true -o
 3. Create `appsettings.Production.json` next to the binary from `deploy/appsettings.Production.example.json`.
 4. `sudo ./deploy/setup.sh /path/to/publish`
 
-`setup.sh` creates a system user `diylibrary`, installs `rsync` when `apt-get` is available, and copies the publish to `/opt/diylibrary` with `rsync --exclude data --exclude appsettings.Production.json`. If `rsync` is missing, the script stops instead of copying over the database or the production settings. It installs `deploy/diylibrary.service` and enables it. It also drops `deploy/diylibrary-kiosk.desktop` into the desktop user's autostart. That entry runs `deploy/kiosk-browser.sh`, which waits for `http://localhost:5000/health` and launches `chromium` or `chromium-browser` in kiosk mode. The browser is started with `--incognito` so a password-save bubble cannot cover the librarian sign-in page, and with `--touch-events=enabled` so the official touchscreen reports touches. Without that flag, Chromium on Raspberry Pi OS often turns a finger into mouse clicks, and a swipe cannot drag the cover row.
+`setup.sh` creates a system user `diylibrary`, installs `rsync` when `apt-get` is available, and copies the publish to `/opt/diylibrary` with `rsync --exclude data --exclude appsettings.Production.json`. It also installs `deploy/diylibrary-reboot.rules` into `/etc/polkit-1/rules.d/` so the librarian **Reboot** menu can restart the Pi. An existing install needs that script run again before the new menu item works. If `rsync` is missing, the script stops instead of copying over the database or the production settings. It installs `deploy/diylibrary.service` and enables it. It also drops `deploy/diylibrary-kiosk.desktop` into the desktop user's autostart. That entry runs `deploy/kiosk-browser.sh`, which waits for `http://localhost:5000/health` and launches `chromium` or `chromium-browser` in kiosk mode. The browser is started with `--incognito` so a password-save bubble cannot cover the librarian sign-in page, and with `--touch-events=enabled` so the official touchscreen reports touches. Without that flag, Chromium on Raspberry Pi OS often turns a finger into mouse clicks, and a swipe cannot drag the cover row.
 
 The service listens on `http://127.0.0.1:5000` only. Chromium on the same Pi still opens the kiosk and the librarian sign-in page. Other machines on the LAN cannot reach admin, so librarian card numbers are not sent in the clear across the network. TLS is not configured, and the app does not redirect to HTTPS or send HSTS. `LanOnlyAdminMiddleware` remains as a second check if the bind address is ever widened: public addresses are rejected, and in Production a missing client address is rejected too.
 
@@ -393,8 +394,9 @@ The service listens on `http://127.0.0.1:5000` only. Chromium on the same Pi sti
 - Responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, and `Referrer-Policy: no-referrer`.
 - Kiosk logout, including the idle timeout, is a POST with the antiforgery token.
 - Audit events store an action and a short detail string. They are for the librarian overview, not a surveillance log. The optional camera is out of scope.
-- Saved cover URLs must be https and the host must be on `Library:Covers:AllowedHosts` (default `covers.openlibrary.org`). Downloads resolve the host and refuse private, loopback, and link-local addresses, and they do not follow redirects. A non-URL cover value is read only from the cover cache directory.
+- Saved cover URLs must be https and the host must be on `Library:Covers:AllowedHosts` (default `covers.openlibrary.org`). Downloads resolve the host and refuse private, loopback, and link-local addresses. The HTTP client does not follow redirects on its own. A cover response may redirect at most three times, and only to another allowed host or to `archive.org` and its subdomains, which is where Open Library stores the image. Each hop is checked the same way. A non-URL cover value is read only from the cover cache directory.
 - SMTP passwords and librarian card numbers are not written to logs.
+- Reboot is a librarian POST with the antiforgery token. The app runs `systemctl reboot --ignore-inhibitors`. It does not call sudo. The service keeps `NoNewPrivileges=true`. polkit allows only the `diylibrary` user, and only the reboot actions. A machine that is not Linux reports that reboot works only on the Pi and does not start a process.
 - The database file should be readable by the `diylibrary` user and not served as a static file. It lives under `data/`, which is gitignored.
 
 The kiosk itself is a shared screen. The previous member's loans disappear on logout, and the idle page does not list other people's names.
@@ -424,7 +426,8 @@ Tests are xUnit in `DIYLibrary.Tests`. They use real SQLite files in a temp dire
 - `CatalogAuthTests` check that anonymous catalog lookups are redirected to login and that `/Loans/Toggle` is gone.
 - `LibrarianAccessTests` check that only active flagged members are librarians, that a book barcode does not sign a librarian in, setting and clearing the flag, the `--add-librarian` command, and the growing lockout.
 - `MigrationTests` check that an existing database keeps its books and open loans when `005_DropRfid.sql` drops the RFID columns.
-- `CoverImageServiceTests` check caching, refused hosts and private addresses, and cover reads that stay inside the cache directory.
+- `CoverImageServiceTests` check caching, refused hosts and private addresses, Open Library cover redirects, and cover reads that stay inside the cache directory.
+- `HostRebootTests` check that a reboot request is `systemctl reboot --ignore-inhibitors`, that a non-Linux host does not start a process, that an anonymous request is sent to the kiosk, and that a signed-in librarian can confirm a reboot without the test host actually restarting.
 
 `dotnet test DIYLibrary.slnx` is the check that CI runs on every push and pull request (`.github/workflows/ci.yml`, .NET 10 SDK).
 

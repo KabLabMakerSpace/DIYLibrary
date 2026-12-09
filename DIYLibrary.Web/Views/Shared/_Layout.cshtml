@@ -42,6 +42,10 @@
                         <li class="nav-item"><a class="nav-link text-dark" asp-controller="Members" asp-action="Index">Members</a></li>
                         <li class="nav-item"><a class="nav-link text-dark" asp-controller="Loans" asp-action="Index">Loans</a></li>
                         <li class="nav-item"><a class="nav-link text-dark" asp-controller="Kiosk" asp-action="Index">Kiosk</a></li>
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <li class="nav-item"><a class="nav-link text-danger" asp-controller="Dashboard" asp-action="Reboot">Reboot</a></li>
+                        }
                     </ul>
                     @if (User.Identity?.IsAuthenticated == true)
                     {

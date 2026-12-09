@@ -63,8 +63,21 @@ builder.Services.AddHttpClient<ICoverImageService, CoverImageService>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(4);
     client.DefaultRequestHeaders.UserAgent.ParseAdd("DIYLibrary/1.0 (kiosk cover cache)");
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    // CoverImageService follows redirects itself so each hop is allowlisted
+    // and checked for a public address. Google Books covers may redirect to
+    // books.googleusercontent.com.
+    AllowAutoRedirect = false
+});
+builder.Services.AddHttpClient<IGoogleBooksCoverLookup, GoogleBooksCoverLookup>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(8);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("DIYLibrary/1.0 (kiosk cover cache)");
 }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<IOpenLibraryClient, OpenLibraryClient>();
+builder.Services.AddSingleton<IHostCommand, ProcessHostCommand>();
+builder.Services.AddSingleton<IHostReboot, SystemdHostReboot>();
 builder.Services.AddSingleton<ILibrarianAuthenticator, LibrarianAuthenticator>();
 builder.Services.AddSingleton<AdminLoginThrottle>();
 builder.Services.AddSingleton<DevelopmentSeeder>();

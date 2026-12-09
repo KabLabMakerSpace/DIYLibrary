@@ -10,7 +10,7 @@ The design is written up in [docs/DESIGN.md](docs/DESIGN.md).
 - **Barcode membership cards** (Code 128 or QR) read by a USB barcode scanner
 - **Barcode books** (ISBN barcode labels) read by that same USB barcode scanner
 - **Automatic book import** from an ISBN scan using the Open Library API (title, author, cover)
-- **Librarian area** for managing books, members, loans, and overdue reports. A librarian opens it by scanning their membership card at the kiosk scan field. A member is a librarian when `IsLibrarian` is set on their row. A book barcode, or a card that is not a librarian, does not open it
+- **Librarian area** for managing books, members, loans, and overdue reports. A librarian opens it by scanning their membership card at the kiosk scan field. A member is a librarian when `IsLibrarian` is set on their row. A book barcode, or a card that is not a librarian, does not open it. The **Reboot** menu restarts the Pi after a confirm step
 - **Overdue reminders** by email on a nightly schedule
 - **Offline-first**: runs entirely on the Pi with a local SQLite database
 - **Nightly backups** of the database

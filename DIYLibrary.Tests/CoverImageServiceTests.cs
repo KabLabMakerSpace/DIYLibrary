@@ -35,6 +35,110 @@ public sealed class CoverImageServiceTests
     }
 
     [Fact]
+    public async Task Open_library_cover_redirects_to_archive_org_are_followed()
+    {
+        using var root = new TempContentRoot();
+        var jpeg = Jpeg();
+        var image = "https://ia800603.us.archive.org/view_archive.php?file=book.jpg";
+        var handler = new ScriptedHandler(uri =>
+        {
+            var url = uri.AbsoluteUri;
+            if (url.Contains("covers.openlibrary.org", StringComparison.Ordinal))
+            {
+                return Redirect("https://archive.org/download/covers/book.jpg");
+            }
+
+            if (url.StartsWith("https://archive.org/", StringComparison.Ordinal))
+            {
+                return Redirect(image);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(jpeg)
+            };
+        });
+        var covers = Create(root, handler, new StaticLookup(PublicAddress));
+        var book = new Book
+        {
+            Id = 11,
+            Title = "Redirected",
+            Isbn = "9780465050659",
+            CoverUrl = "https://covers.openlibrary.org/b/isbn/9780465050659-L.jpg"
+        };
+
+        var bytes = await covers.TryGetAsync(book);
+
+        Assert.Equal(jpeg, bytes);
+        Assert.Equal(
+            [
+                "https://covers.openlibrary.org/b/isbn/9780465050659-L.jpg",
+                "https://archive.org/download/covers/book.jpg",
+                image
+            ],
+            handler.Urls);
+    }
+
+    [Fact]
+    public async Task Cover_redirects_to_other_hosts_or_private_addresses_are_not_fetched()
+    {
+        using var root = new TempContentRoot();
+        var handler = new ScriptedHandler(uri =>
+        {
+            var url = uri.AbsoluteUri;
+            if (url.Contains("/evil", StringComparison.Ordinal))
+            {
+                return Redirect("https://evil.example/a.jpg");
+            }
+
+            if (url.Contains("/private", StringComparison.Ordinal))
+            {
+                return Redirect("https://ia800603.us.archive.org/secret.jpg");
+            }
+
+            if (url.Contains("/http", StringComparison.Ordinal))
+            {
+                return Redirect("http://archive.org/a.jpg");
+            }
+
+            return Redirect("https://archive.org.evil.com/a.jpg");
+        });
+        var lookup = new MappedLookup(new Dictionary<string, IPAddress[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ia800603.us.archive.org"] = [IPAddress.Loopback]
+        });
+        var covers = Create(root, handler, lookup);
+
+        await covers.TryGetAsync(new Book { Id = 1, Title = "Evil", CoverUrl = "https://covers.openlibrary.org/evil" });
+        await covers.TryGetAsync(new Book { Id = 2, Title = "Private", CoverUrl = "https://covers.openlibrary.org/private" });
+        await covers.TryGetAsync(new Book { Id = 3, Title = "Plain", CoverUrl = "https://covers.openlibrary.org/http" });
+        await covers.TryGetAsync(new Book { Id = 4, Title = "Lookalike", CoverUrl = "https://covers.openlibrary.org/lookalike" });
+
+        Assert.Equal(4, handler.Urls.Count);
+        Assert.DoesNotContain(handler.Urls, url => url.Contains("evil.example", StringComparison.Ordinal));
+        Assert.DoesNotContain(handler.Urls, url => url.Contains("ia800603", StringComparison.Ordinal));
+        Assert.DoesNotContain(handler.Urls, url => url.StartsWith("http://", StringComparison.Ordinal));
+        Assert.DoesNotContain(handler.Urls, url => url.Contains("archive.org.evil.com", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("https://archive.org/download/covers/book.jpg", true)]
+    [InlineData("https://ia800603.us.archive.org/view_archive.php?file=book.jpg", true)]
+    [InlineData("https://covers.openlibrary.org/b/isbn/1-L.jpg", true)]
+    [InlineData("https://evil.example/a.jpg", false)]
+    [InlineData("https://archive.org.evil.com/a.jpg", false)]
+    [InlineData("http://archive.org/a.jpg", false)]
+    [InlineData("https://user@archive.org/a.jpg", false)]
+    public void Fetch_allows_archive_org_only_as_an_image_hop(string url, bool expected)
+    {
+        Assert.Equal(expected, CoverUrlPolicy.IsAllowedFetch(url, ["covers.openlibrary.org"], allowOpenLibraryImageHosts: true));
+        if (!url.Contains("covers.openlibrary.org", StringComparison.Ordinal))
+        {
+            Assert.False(CoverUrlPolicy.IsAllowedHttps(url, ["covers.openlibrary.org"]));
+        }
+    }
+
+    [Fact]
     public async Task Downloaded_cover_is_cached_for_the_next_read()
     {
         using var root = new TempContentRoot();
@@ -128,7 +232,27 @@ public sealed class CoverImageServiceTests
         }
     }
 
-    private sealed class StaticHandler : HttpMessageHandler
+    private static HttpResponseMessage Redirect(string location) =>
+            new(HttpStatusCode.Found)
+            {
+                Headers = { Location = new Uri(location) }
+            };
+
+        private sealed class ScriptedHandler : HttpMessageHandler
+        {
+            private readonly Func<Uri, HttpResponseMessage> _next;
+            public List<string> Urls { get; } = [];
+
+            public ScriptedHandler(Func<Uri, HttpResponseMessage> next) => _next = next;
+
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                Urls.Add(request.RequestUri!.AbsoluteUri);
+                return Task.FromResult(_next(request.RequestUri!));
+            }
+        }
+
+        private sealed class StaticHandler : HttpMessageHandler
     {
         private readonly byte[] _bytes;
         public int Calls { get; private set; }
@@ -145,7 +269,24 @@ public sealed class CoverImageServiceTests
         }
     }
 
-    private sealed class StaticLookup : IHostAddressLookup
+    private sealed class MappedLookup : IHostAddressLookup
+        {
+            private readonly Dictionary<string, IPAddress[]> _hosts;
+
+            public MappedLookup(Dictionary<string, IPAddress[]> hosts) => _hosts = hosts;
+
+            public Task<IReadOnlyList<IPAddress>> LookupAsync(string host, CancellationToken cancellationToken)
+            {
+                if (_hosts.TryGetValue(host, out var addresses))
+                {
+                    return Task.FromResult<IReadOnlyList<IPAddress>>(addresses);
+                }
+
+                return Task.FromResult<IReadOnlyList<IPAddress>>([IPAddress.Parse("1.1.1.1")]);
+            }
+        }
+
+        private sealed class StaticLookup : IHostAddressLookup
     {
         private readonly IPAddress[] _addresses;
 

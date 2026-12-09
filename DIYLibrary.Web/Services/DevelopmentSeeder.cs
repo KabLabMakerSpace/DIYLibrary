@@ -181,7 +181,6 @@ public sealed class DevelopmentSeeder
             Author = author,
             Isbn = isbn,
             CopyNumber = 1,
-            CoverUrl = $"https://covers.openlibrary.org/b/isbn/{isbn}-L.jpg",
             Status = BookStatus.Available,
             AddedAt = addedAt
         };

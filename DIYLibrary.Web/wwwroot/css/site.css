@@ -60,3 +60,7 @@ body.theme-app {
   min-height: 48px;
   font-size: 1.05rem;
 }
+
+.reboot-actions .btn {
+  min-height: 64px;
+}

@@ -39,7 +39,13 @@ public sealed class ScheduleOptions
 
 public sealed class CoverOptions
 {
-    public string[] AllowedHosts { get; set; } = ["covers.openlibrary.org"];
+    public string[] AllowedHosts { get; set; } = ["books.google.com"];
+
+    /// <summary>
+    /// Optional. Anonymous Google Books API calls are often rejected, so a key
+    /// makes the volume lookup reliable. The public book page is the fallback.
+    /// </summary>
+    public string GoogleBooksApiKey { get; set; } = "";
 }
 
 public sealed class AdminOptions
