@@ -1,0 +1,13 @@
+Host github.com
+  HostName github.com
+  User git
+  IdentityFile /etc/diylibrary/deploy_key
+  IdentitiesOnly yes
+  UserKnownHostsFile /etc/diylibrary/known_hosts
+  StrictHostKeyChecking yes
+  UpdateHostKeys yes
+  BatchMode yes
+  ConnectTimeout 15
+  ConnectionAttempts 1
+  ServerAliveInterval 5
+  ServerAliveCountMax 1

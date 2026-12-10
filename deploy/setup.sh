@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Install a self-contained DIYLibrary publish onto 64-bit Raspberry Pi OS.
 # Usage: sudo ./deploy/setup.sh /path/to/publish [desktop-user]
+# A Pi that should pull GitHub and build on boot uses deploy/pi/install.sh instead.
 set -euo pipefail
 
 if [[ "${EUID}" -ne 0 ]]; then

@@ -135,7 +135,8 @@ DIYLibrary.Web/
   Views/Kiosk/            Touch-optimized kiosk views
   wwwroot/js/scan.js      Captures barcode-scanner keyboard input
 DIYLibrary.Tests/
-deploy/                   systemd unit, kiosk autostart, setup script
+deploy/                   systemd unit, kiosk launcher, setup script
+deploy/pi/                boot scripts that pull, publish, and start the kiosk
 ```
 
 ## Getting started
@@ -163,7 +164,9 @@ dotnet run --project DIYLibrary.Web
 
 Scan one or more book barcodes into the book bag, then scan a membership card to borrow them. With an empty bag, a card shows that member's loans, and scanning a book they already have returns it. The session, including the bag and the librarian menu, logs out after 30 seconds without input. A librarian card at that same scan field opens the librarian menu. Librarian tools are also at http://localhost:5000/Dashboard, which sends you back to the scan field until a librarian badge scan succeeds.
 
-Publish a self-contained build for the Pi:
+On the Raspberry Pi, the boot setup in [deploy/pi/README.md](deploy/pi/README.md) pulls a configured branch, publishes when that commit changed, and opens Chromium. The database and production settings stay outside the git checkout.
+
+To copy a build from another machine instead, publish a self-contained `linux-arm64` folder:
 
 ```bash
 dotnet publish DIYLibrary.Web -c Release -r linux-arm64 --self-contained true -o publish
@@ -175,7 +178,7 @@ Copy `publish/` and `deploy/` to the Pi, then:
 sudo ./deploy/setup.sh /path/to/publish
 ```
 
-That installs `deploy/diylibrary.service` and a Chromium autostart entry that opens `http://localhost:5000` in kiosk mode. The browser is launched with `--touch-events=enabled` so a finger swipe can move the cover row. The service listens on `127.0.0.1` only, so the kiosk and the librarian sign-in page stay on the Pi and are not sent in the clear across the LAN. The kiosk footer shows a QR code for this repository. It is drawn in the app from `RepoQr.Url`; change that string and restart to regenerate it. Overdue email and Open Library import are not implemented. Details are in [docs/DESIGN.md](docs/DESIGN.md).
+That installs `deploy/diylibrary.service` and a Chromium autostart entry that opens `http://127.0.0.1:5000` in kiosk mode. The browser is launched with `--touch-events=enabled` so a finger swipe can move the cover row. The service listens on `127.0.0.1` only, so the kiosk and the librarian sign-in page stay on the Pi and are not sent in the clear across the LAN. The kiosk footer shows a QR code for this repository. It is drawn in the app from `RepoQr.Url`; change that string and restart to regenerate it. Overdue email and Open Library import are not implemented. Details are in [docs/DESIGN.md](docs/DESIGN.md).
 
 Librarians can mark other members as librarians from **Members**. To add the first librarian on a new install, run this once on the Pi (it creates the member if the card is new, or flags an existing member):
 
@@ -183,6 +186,8 @@ Librarians can mark other members as librarians from **Members**. To add the fir
 cd /opt/diylibrary
 sudo -u diylibrary ASPNETCORE_ENVIRONMENT=Production ./DIYLibrary.Web --add-librarian M-0001 "Full Name"
 ```
+
+On a Pi installed with `deploy/pi`, run that from `/opt/diylibrary/current` instead. The steps are in [deploy/pi/README.md](deploy/pi/README.md).
 
 The app will not let you remove the librarian flag from, or deactivate, the last active librarian.
 
