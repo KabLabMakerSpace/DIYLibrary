@@ -13,16 +13,6 @@
 }
 
 <div class="kiosk-main">
-    <div class="d-flex justify-content-end align-items-start gap-3 mb-3">
-        @if (signedIn)
-        {
-            <form method="post" asp-action="Logout">
-                @Html.AntiForgeryToken()
-                <button type="submit" class="btn btn-danger rounded-3 fw-bold fs-4 px-4">Log out</button>
-            </form>
-        }
-    </div>
-
     @if (!signedIn && !hasBag)
     {
         <div class="text-center d-flex flex-column align-items-center justify-content-center py-3">
