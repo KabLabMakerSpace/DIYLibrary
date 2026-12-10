@@ -1,5 +1,8 @@
+using System.Collections.Concurrent;
 using System.Net;
+using System.Security.Cryptography;
 using DIYLibrary.Web.Models;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 
 namespace DIYLibrary.Web.Services;
@@ -9,10 +12,20 @@ public interface ICoverImageService
     Task<byte[]?> TryGetAsync(Book book, CancellationToken cancellationToken = default);
 }
 
-public sealed class CoverImageService : ICoverImageService
+public sealed class CoverImageService : ICoverImageService, IDisposable
 {
     private const int MaxRedirects = 3;
     private static readonly TimeSpan MissTtl = TimeSpan.FromMinutes(10);
+
+    // Google Books answers an unknown ISBN with a PNG that says "image not available".
+    // Those files pass a magic-byte check, so the kiosk would cache the stand-in
+    // and never try the book page that sometimes has a real cover.
+    private static readonly HashSet<string> PlaceholderSha256 = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "12557F8948B8BDC6AF436E3A8B3ADDDD45F7F7D2B67C5832E799CDF4686F72BB",
+        "3EFA8C43E5B4348F303A528C81ADF435F0111EA752FE9F0F6241478B60987FA6",
+    };
+
     private readonly HttpClient _http;
     private readonly string _cacheDirectory;
     private readonly string[] _allowedHosts;
@@ -20,8 +33,11 @@ public sealed class CoverImageService : ICoverImageService
     private readonly IGoogleBooksCoverLookup _googleBooks;
     private readonly TimeProvider _time;
     private readonly ILogger<CoverImageService> _logger;
-    private readonly Dictionary<string, DateTimeOffset> _misses = new();
+    private readonly Dictionary<string, DateTimeOffset> _misses = new(StringComparer.Ordinal);
     private readonly object _gate = new();
+    private readonly ConcurrentDictionary<string, Lazy<Task<byte[]?>>> _inflight = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _outbound = new(3, 3);
+    private readonly MemoryCache _memory = new(new MemoryCacheOptions { SizeLimit = 32 * 1024 * 1024 });
 
     public CoverImageService(
         HttpClient http,
@@ -45,49 +61,46 @@ public sealed class CoverImageService : ICoverImageService
     {
         try
         {
-            var stored = TryReadStored(book.CoverUrl);
+            var stored = await TryReadStoredAsync(book.CoverUrl, cancellationToken);
             if (stored is not null)
             {
                 return stored;
             }
 
             var cachePath = CachePath(book);
+            if (_memory.TryGetValue(cachePath, out byte[]? cached) && cached is not null)
+            {
+                return cached;
+            }
+
             if (File.Exists(cachePath))
             {
-                var cached = await File.ReadAllBytesAsync(cachePath, cancellationToken);
-                if (IsUsableImage(cached))
+                var fromDisk = await File.ReadAllBytesAsync(cachePath, cancellationToken);
+                if (IsCoverPhoto(fromDisk))
                 {
-                    return cached;
+                    Remember(cachePath, fromDisk);
+                    return fromDisk;
                 }
             }
 
-            foreach (var url in await CandidateUrlsAsync(book, cancellationToken))
+            if (!HasFreshCandidate(book))
             {
-                if (IsMiss(url))
-                {
-                    continue;
-                }
+                return null;
+            }
 
-                var downloaded = await TryDownloadAsync(url, cancellationToken);
-                if (downloaded is null)
+            var pending = _inflight.GetOrAdd(
+                cachePath,
+                _ => new Lazy<Task<byte[]?>>(() => DownloadAsync(book, cachePath)));
+            try
+            {
+                return await pending.Value.WaitAsync(cancellationToken);
+            }
+            finally
+            {
+                if (pending.Value.IsCompleted)
                 {
-                    RememberMiss(url);
-                    continue;
+                    _inflight.TryRemove(new KeyValuePair<string, Lazy<Task<byte[]?>>>(cachePath, pending));
                 }
-
-                try
-                {
-                    Directory.CreateDirectory(_cacheDirectory);
-                    var temporary = cachePath + ".tmp";
-                    await File.WriteAllBytesAsync(temporary, downloaded, cancellationToken);
-                    File.Move(temporary, cachePath, overwrite: true);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    _logger.LogInformation(ex, "Could not cache the cover for book {BookId}.", book.Id);
-                }
-
-                return downloaded;
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -96,6 +109,91 @@ public sealed class CoverImageService : ICoverImageService
         }
 
         return null;
+    }
+
+    public void Dispose()
+    {
+        _outbound.Dispose();
+        _memory.Dispose();
+    }
+
+    private bool HasFreshCandidate(Book book)
+    {
+        if (CoverUrlPolicy.IsAllowedHttps(book.CoverUrl, _allowedHosts) && !IsMiss(book.CoverUrl!))
+        {
+            return true;
+        }
+
+        var direct = GoogleBooksCovers.DirectIsbnCoverUrl(book.Isbn);
+        if (direct is not null && !IsMiss(direct))
+        {
+            return true;
+        }
+
+        var isbn = IsbnDigits(book.Isbn);
+        return isbn.Length is 10 or 13 && !IsMiss("isbn:" + isbn);
+    }
+
+    private async Task<byte[]?> DownloadAsync(Book book, string cachePath)
+    {
+        await _outbound.WaitAsync();
+        try
+        {
+            if (_memory.TryGetValue(cachePath, out byte[]? cached) && cached is not null)
+            {
+                return cached;
+            }
+
+            if (CoverUrlPolicy.IsAllowedHttps(book.CoverUrl, _allowedHosts) && !IsMiss(book.CoverUrl!))
+            {
+                var saved = await TryDownloadAsync(book.CoverUrl!, CancellationToken.None);
+                if (saved is not null)
+                {
+                    return await StoreAsync(book, cachePath, saved);
+                }
+
+                RememberMiss(book.CoverUrl!);
+            }
+
+            var direct = GoogleBooksCovers.DirectIsbnCoverUrl(book.Isbn);
+            if (direct is not null && !IsMiss(direct))
+            {
+                var image = await TryDownloadAsync(direct, CancellationToken.None);
+                if (image is not null)
+                {
+                    return await StoreAsync(book, cachePath, image);
+                }
+
+                RememberMiss(direct);
+            }
+
+            var isbn = IsbnDigits(book.Isbn);
+            if (isbn.Length is 10 or 13 && !IsMiss("isbn:" + isbn))
+            {
+                var lookedUp = await _googleBooks.FindCoverUrlAsync(isbn, CancellationToken.None);
+                if (string.IsNullOrWhiteSpace(lookedUp))
+                {
+                    RememberMiss("isbn:" + isbn);
+                }
+                else if (!IsMiss(lookedUp))
+                {
+                    var image = await TryDownloadAsync(lookedUp, CancellationToken.None);
+                    if (image is not null)
+                    {
+                        return await StoreAsync(book, cachePath, image);
+                    }
+
+                    RememberMiss(lookedUp);
+                    RememberMiss("isbn:" + isbn);
+                }
+            }
+
+            return null;
+        }
+        finally
+        {
+            _outbound.Release();
+        }
     }
 
     private async Task<byte[]?> TryDownloadAsync(string url, CancellationToken cancellationToken)
@@ -147,7 +245,7 @@ public sealed class CoverImageService : ICoverImageService
                 }
 
                 var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-                return IsUsableImage(bytes) ? bytes : null;
+                return IsCoverPhoto(bytes) ? bytes : null;
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
@@ -177,44 +275,40 @@ public sealed class CoverImageService : ICoverImageService
         return next.IsAbsoluteUri ? next.AbsoluteUri : null;
     }
 
-    private async Task<IReadOnlyList<string>> CandidateUrlsAsync(Book book, CancellationToken cancellationToken)
+    private async Task<byte[]?> StoreAsync(Book book, string cachePath, byte[] downloaded)
     {
-        var urls = new List<string>();
-        if (CoverUrlPolicy.IsAllowedHttps(book.CoverUrl, _allowedHosts))
+        try
         {
-            urls.Add(book.CoverUrl!);
+            Directory.CreateDirectory(_cacheDirectory);
+            var temporary = cachePath + ".tmp";
+            await File.WriteAllBytesAsync(temporary, downloaded);
+            File.Move(temporary, cachePath, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogInformation(ex, "Could not cache the cover for book {BookId}.", book.Id);
         }
 
-        var isbn = new string((book.Isbn ?? "").Where(char.IsAsciiDigit).ToArray());
-        if (isbn.Length is 10 or 13 && !IsMiss("isbn:" + isbn))
-        {
-            var lookedUp = await _googleBooks.FindCoverUrlAsync(isbn, cancellationToken);
-            if (string.IsNullOrWhiteSpace(lookedUp))
-            {
-                RememberMiss("isbn:" + isbn);
-            }
-            else if (!urls.Contains(lookedUp, StringComparer.OrdinalIgnoreCase))
-            {
-                urls.Add(lookedUp);
-            }
-        }
-
-        return urls;
+        Remember(cachePath, downloaded);
+        return downloaded;
     }
 
     private string CachePath(Book book)
     {
-        var isbn = new string((book.Isbn ?? "").Where(char.IsAsciiDigit).ToArray());
+        var isbn = IsbnDigits(book.Isbn);
         var name = isbn.Length > 0 ? isbn : $"book-{book.Id}";
         foreach (var invalid in Path.GetInvalidFileNameChars())
         {
             name = name.Replace(invalid, '-');
         }
 
-        return Path.Combine(_cacheDirectory, name + ".gbooks.img");
+        return Path.Combine(_cacheDirectory, name + ".cover.img");
     }
 
-    private byte[]? TryReadStored(string? coverUrl)
+    private static string IsbnDigits(string? isbn) =>
+        new((isbn ?? "").Where(char.IsAsciiDigit).ToArray());
+
+    private async Task<byte[]?> TryReadStoredAsync(string? coverUrl, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(coverUrl) || coverUrl.Contains("://", StringComparison.Ordinal) || Path.IsPathRooted(coverUrl))
         {
@@ -229,8 +323,8 @@ public sealed class CoverImageService : ICoverImageService
             return null;
         }
 
-        var bytes = File.ReadAllBytes(candidate);
-        return IsUsableImage(bytes) ? bytes : null;
+        var bytes = await File.ReadAllBytesAsync(candidate, cancellationToken);
+        return IsCoverPhoto(bytes) ? bytes : null;
     }
 
     private static bool IsInside(string root, string candidate)
@@ -242,6 +336,20 @@ public sealed class CoverImageService : ICoverImageService
         }
 
         return Path.GetFullPath(candidate).StartsWith(fullRoot, StringComparison.Ordinal);
+    }
+
+    private void Remember(string key, byte[] bytes)
+    {
+        if (bytes.Length >= 8 * 1024 * 1024)
+        {
+            return;
+        }
+
+        _memory.Set(key, bytes, new MemoryCacheEntryOptions
+        {
+            Size = bytes.Length,
+            SlidingExpiration = TimeSpan.FromMinutes(30)
+        });
     }
 
     private bool IsMiss(string url)
@@ -277,5 +385,90 @@ public sealed class CoverImageService : ICoverImageService
         var isPng = bytes[0] == 0x89 && bytes[1] == 0x50;
         var isWebp = bytes.Length > 12 && bytes[0] == (byte)'R' && bytes[1] == (byte)'I';
         return isJpeg || isPng || isGif || isWebp;
+    }
+
+    internal static bool IsCoverPhoto(byte[] bytes)
+    {
+        if (!IsUsableImage(bytes))
+        {
+            return false;
+        }
+
+        var hash = Convert.ToHexString(SHA256.HashData(bytes));
+        if (PlaceholderSha256.Contains(hash))
+        {
+            return false;
+        }
+
+        // A 300x48 strip is another Google "no image" banner. Real covers are portrait.
+        if (TryImageSize(bytes, out var width, out var height) && (width < 80 || height < 100))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryImageSize(byte[] bytes, out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        if (bytes.Length > 24 && bytes[0] == 0x89 && bytes[1] == 0x50)
+        {
+            width = (bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19];
+            height = (bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23];
+            return width > 0 && height > 0;
+        }
+
+        if (bytes.Length > 10 && bytes[0] == (byte)'G' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F')
+        {
+            width = bytes[6] | (bytes[7] << 8);
+            height = bytes[8] | (bytes[9] << 8);
+            return width > 0 && height > 0;
+        }
+
+        if (bytes.Length < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8)
+        {
+            return false;
+        }
+
+        var i = 2;
+        while (i + 8 < bytes.Length)
+        {
+            if (bytes[i] != 0xFF)
+            {
+                i++;
+                continue;
+            }
+
+            var marker = bytes[i + 1];
+            if (marker is 0xD8 or 0xD9)
+            {
+                i += 2;
+                continue;
+            }
+
+            if (marker == 0xDA || i + 4 > bytes.Length)
+            {
+                break;
+            }
+
+            var segment = (bytes[i + 2] << 8) | bytes[i + 3];
+            if ((marker is 0xC0 or 0xC1 or 0xC2) && i + 9 < bytes.Length)
+            {
+                height = (bytes[i + 5] << 8) | bytes[i + 6];
+                width = (bytes[i + 7] << 8) | bytes[i + 8];
+                return width > 0 && height > 0;
+            }
+
+            if (segment < 2)
+            {
+                break;
+            }
+
+            i += 2 + segment;
+        }
+
+        return false;
     }
 }

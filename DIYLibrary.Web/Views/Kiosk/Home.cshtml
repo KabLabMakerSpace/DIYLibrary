@@ -4,7 +4,7 @@
         <h1 class="display-3 fw-bold m-3">Touch To Borrow</h1>
         <span class="btn btn-warning rounded-circle fw-bold border border-white border-3 kiosk-start">Start</span>
         <span class="d-block text-warning mt-3">
-            <i class="bi bi-hand-index" style="font-size: 4rem;" aria-hidden="true"></i>
+            @Html.Raw(UiIcons.HandIndex("font-size: 4rem"))
         </span>
     </a>
     <h2 class="fs-3 fw-bold mt-4 mb-3">Highlights</h2>
@@ -22,10 +22,18 @@
     } *@
 
     <div class="cover-grid text-start" data-book-gallery>
-        @foreach (var book in Model.Books)
+        @for (var i = 0; i < Model.Books.Count; i++)
         {
+            var book = Model.Books[i];
             <div class="gallery-card">
-                <img src="@Url.Action("Cover", "Kiosk", new { id = book.Id })" alt="@book.Title" draggable="false" />
+                <img src="@Url.Action("Cover", "Kiosk", new { id = book.Id })"
+                     alt="@book.Title"
+                     width="224"
+                     height="336"
+                     draggable="false"
+                     decoding="async"
+                     loading="@(i > 4 ? "lazy" : "eager")"
+                     fetchpriority="@(i > 4 ? "low" : "high")" />
                 <p class="fw-bold mb-0 mt-2">@book.Title</p>
                 <p class="mb-0">@(book.Author ?? "")</p>
             </div>

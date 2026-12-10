@@ -190,7 +190,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
         var client = Client();
         var page = await client.GetStringAsync("/Dashboard");
 
-        Assert.Contains("Scan your librarian badge to continue.", page, StringComparison.Ordinal);
+        Assert.Contains("Scan your membership badge to open your loans.", page, StringComparison.Ordinal);
         Assert.DoesNotContain("Recent activity", page, StringComparison.Ordinal);
 
         var dashboard = await PostScanAsync(client, page, SampleCatalog.LibrarianBarcode);

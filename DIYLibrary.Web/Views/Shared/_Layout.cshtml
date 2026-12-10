@@ -1,7 +1,10 @@
 @{
     var kiosk = ViewData.Model as KioskViewModel;
-    var timeout = kiosk?.TimeoutSeconds ?? 30;
+    var personalIdle = ViewData["IdleLogout"] is true;
+    var timeout = kiosk?.TimeoutSeconds ?? (personalIdle ? ViewData["TimeoutSeconds"] as int? ?? 30 : 30);
     var isKiosk = ViewContext.RouteData.Values["controller"]?.ToString() == "Kiosk";
+    var returnHome = kiosk is not null || personalIdle;
+    var isLibrarian = User.IsInRole(LibraryRoles.Librarian);
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -9,27 +12,26 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - @Configuration["BrandName"]</title>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/kiosk.css" asp-append-version="true" />
 </head>
 <body class="@(isKiosk ? "kiosk" : "") theme-app bg-primary"
       data-member-id="@(kiosk?.Member?.Id.ToString() ?? "")"
       data-hold-session="@(kiosk?.HoldSession == true ? "1" : "")"
-      data-return-home="@(kiosk is not null ? "1" : "")"
+      data-return-home="@(returnHome ? "1" : "")"
       data-timeout-seconds="@timeout"
       data-logout-url="@Url.Action("Logout", "Kiosk")"
       data-pulse-url="@Url.Action("Pulse", "Kiosk")"
       data-flash-kind="@(kiosk?.FlashKind ?? "")">
-    @if (isKiosk)
+    @if (isKiosk || personalIdle)
     {
         <form id="kiosk-logout" method="post" action="@Url.Action("Logout", "Kiosk")" hidden>
             @Html.AntiForgeryToken()
         </form>
     }
     <header>
-        <nav class="navbar navbar-expand-sm navbar-light bg-primary fw-bolder border-bottom box-shadow mb-3" aria-label="@(User.Identity?.IsAuthenticated == true ? "Librarian" : null)">
+        <nav class="navbar navbar-expand-sm navbar-light bg-primary fw-bolder border-bottom box-shadow mb-3" aria-label="@(isLibrarian ? "Librarian" : null)">
             <div class="container-fluid">
                 <a class="navbar-brand" asp-controller="Dashboard" asp-action="Index">@Configuration["BrandName"]</a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#librarianNav" aria-controls="librarianNav" aria-expanded="false" aria-label="Toggle navigation">
@@ -38,18 +40,25 @@
                 <div class="collapse navbar-collapse" id="librarianNav">
                     <ul class="navbar-nav flex-grow-1">
                         <li class="nav-item"><a class="nav-link text-dark" asp-controller="Dashboard" asp-action="Index">Home</a></li>
-                        <li class="nav-item"><a class="nav-link text-dark" asp-controller="Books" asp-action="Index">Books</a></li>
-                        <li class="nav-item"><a class="nav-link text-dark" asp-controller="Members" asp-action="Index">Members</a></li>
-                        <li class="nav-item"><a class="nav-link text-dark" asp-controller="Loans" asp-action="Index">Loans</a></li>
-                        <li class="nav-item"><a class="nav-link text-dark" asp-controller="Kiosk" asp-action="Index">Kiosk</a></li>
-                        @if (User.Identity?.IsAuthenticated == true)
+                        @if (!User.IsInRole(LibraryRoles.Member))
+                        {
+                            <li class="nav-item"><a class="nav-link text-dark" asp-controller="Books" asp-action="Index">Books</a></li>
+                            <li class="nav-item"><a class="nav-link text-dark" asp-controller="Members" asp-action="Index">Members</a></li>
+                            <li class="nav-item"><a class="nav-link text-dark" asp-controller="Loans" asp-action="Index">Loans</a></li>
+                            <li class="nav-item"><a class="nav-link text-dark" asp-controller="Kiosk" asp-action="Index">Kiosk</a></li>
+                        }
+                        else
+                        {
+                            <li class="nav-item"><a class="nav-link text-dark" asp-controller="Kiosk" asp-action="Index">Kiosk</a></li>
+                        }
+                        @if (isLibrarian)
                         {
                             <li class="nav-item"><a class="nav-link text-danger" asp-controller="Dashboard" asp-action="Reboot">Reboot</a></li>
                         }
                     </ul>
                     @if (User.Identity?.IsAuthenticated == true)
                     {
-                        <span class="me-3"><i class="bi bi-person-badge-fill" aria-hidden="true"></i> @User.Identity.Name</span>
+                        <span class="me-3">@Html.Raw(UiIcons.PersonBadge()) @User.Identity.Name</span>
                         <form method="post" asp-controller="Account" asp-action="Logout">
                             @Html.AntiForgeryToken()
                             <button class="btn btn-danger rounded-3 fw-bold" type="submit">Log out</button>
@@ -73,7 +82,10 @@
             </div>
         </main>
     }
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @if (!isKiosk)
+    {
+        <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js" asp-append-version="true"></script>
+    }
     <script src="~/js/scan.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

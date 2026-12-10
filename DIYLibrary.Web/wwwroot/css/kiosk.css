@@ -50,6 +50,17 @@ body.kiosk {
   min-height: 84px;
 }
 
+/* touch-action is not inherited. Controls opt out of double-tap zoom, which
+   is the old 300ms tap delay on a touch panel. The cover row sets its own. */
+.kiosk button,
+.kiosk a,
+.kiosk input,
+.kiosk select,
+.kiosk textarea,
+.kiosk label {
+  touch-action: manipulation;
+}
+
 .loan-row {
   border-top: 2px solid rgba(0, 0, 0, 0.35);
 }

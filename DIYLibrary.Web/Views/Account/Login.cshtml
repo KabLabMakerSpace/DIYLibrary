@@ -11,14 +11,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Librarian sign-in - @Configuration["BrandName"]</title>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body class="theme-app bg-primary">
     <main class="container py-5" style="max-width: 36rem;">
         <div class="text-center">
-            <i class="bi bi-person-badge-fill text-warning" style="font-size: 5rem;" aria-hidden="true"></i>
+            @Html.Raw(UiIcons.PersonBadge("text-warning", "font-size: 5rem"))
             <h1 class="display-4 fw-bold my-4">Librarian</h1>
         </div>
         <p class="fs-5 text-center">The usual way in is the kiosk scanner: scan your membership @badgeNameLower. This form is the same @badgeNameLower check if the scanner posts here. Only an active member marked as a librarian can open this area.</p>
