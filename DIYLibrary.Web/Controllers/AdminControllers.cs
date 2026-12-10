@@ -18,6 +18,7 @@ public sealed class DashboardController : Controller
     private readonly IBookRepository _books;
     private readonly ILoanRepository _loans;
     private readonly IEventRepository _events;
+    private readonly IHostReboot _reboot;
     private readonly TimeProvider _time;
 
     public DashboardController(
@@ -25,12 +26,14 @@ public sealed class DashboardController : Controller
         IBookRepository books,
         ILoanRepository loans,
         IEventRepository events,
+        IHostReboot reboot,
         TimeProvider time)
     {
         _members = members;
         _books = books;
         _loans = loans;
         _events = events;
+        _reboot = reboot;
         _time = time;
     }
 
@@ -47,6 +50,34 @@ public sealed class DashboardController : Controller
             RecentEvents = await _events.ListRecentAsync(12, cancellationToken)
         };
         return View(model);
+    }
+
+    [HttpGet]
+    public IActionResult Reboot() => View();
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Reboot(CancellationToken cancellationToken)
+    {
+        var result = await _reboot.RequestAsync(cancellationToken);
+        if (!result.Started)
+        {
+            ViewData["Message"] = result.Message;
+            return View();
+        }
+
+        var name = User.Identity?.Name;
+        var details = string.IsNullOrWhiteSpace(name)
+            ? "Restarted the Raspberry Pi."
+            : $"{name} restarted the Raspberry Pi.";
+        await _events.AddAsync(
+            LibraryEventType.HostReboot,
+            LibrarianSession.MemberId(User),
+            null,
+            details,
+            _time.GetUtcNow(),
+            cancellationToken);
+        return View("Rebooting");
     }
 }
 

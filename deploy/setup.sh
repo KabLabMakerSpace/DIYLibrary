@@ -47,6 +47,13 @@ chmod 755 "${INSTALL_DIR}/DIYLibrary.Web"
 install -m 0644 "${SCRIPT_DIR}/diylibrary.service" /etc/systemd/system/diylibrary.service
 install -m 0755 "${SCRIPT_DIR}/kiosk-browser.sh" "${INSTALL_DIR}/kiosk-browser.sh"
 
+POLKIT_RULES=/etc/polkit-1/rules.d
+if [[ -d "${POLKIT_RULES}" ]]; then
+  install -m 0644 "${SCRIPT_DIR}/diylibrary-reboot.rules" "${POLKIT_RULES}/49-diylibrary-reboot.rules"
+else
+  echo "polkit rules directory ${POLKIT_RULES} was not found. The Reboot menu will not restart the Pi until that rule is installed." >&2
+fi
+
 if [[ ! -f "${INSTALL_DIR}/appsettings.Production.json" ]]; then
   install -m 0640 "${SCRIPT_DIR}/appsettings.Production.example.json" "${INSTALL_DIR}/appsettings.Production.json"
   chown diylibrary:diylibrary "${INSTALL_DIR}/appsettings.Production.json"

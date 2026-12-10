@@ -1,3 +1,4 @@
+using System.Net;
 using DIYLibrary.Web.Models;
 using Microsoft.Extensions.Options;
 
@@ -10,11 +11,13 @@ public interface ICoverImageService
 
 public sealed class CoverImageService : ICoverImageService
 {
+    private const int MaxRedirects = 3;
     private static readonly TimeSpan MissTtl = TimeSpan.FromMinutes(10);
     private readonly HttpClient _http;
     private readonly string _cacheDirectory;
     private readonly string[] _allowedHosts;
     private readonly IHostAddressLookup _addresses;
+    private readonly IGoogleBooksCoverLookup _googleBooks;
     private readonly TimeProvider _time;
     private readonly ILogger<CoverImageService> _logger;
     private readonly Dictionary<string, DateTimeOffset> _misses = new();
@@ -26,12 +29,14 @@ public sealed class CoverImageService : ICoverImageService
         TimeProvider time,
         ILogger<CoverImageService> logger,
         IOptions<LibraryOptions> options,
-        IHostAddressLookup addresses)
+        IHostAddressLookup addresses,
+        IGoogleBooksCoverLookup googleBooks)
     {
         _http = http;
         _time = time;
         _logger = logger;
         _addresses = addresses;
+        _googleBooks = googleBooks;
         _allowedHosts = options.Value.Covers.AllowedHosts ?? [];
         _cacheDirectory = Path.Combine(environment.ContentRootPath, "data", "covers");
     }
@@ -56,7 +61,7 @@ public sealed class CoverImageService : ICoverImageService
                 }
             }
 
-            foreach (var url in CandidateUrls(book))
+            foreach (var url in await CandidateUrlsAsync(book, cancellationToken))
             {
                 if (IsMiss(url))
                 {
@@ -95,52 +100,106 @@ public sealed class CoverImageService : ICoverImageService
 
     private async Task<byte[]?> TryDownloadAsync(string url, CancellationToken cancellationToken)
     {
-        if (!CoverUrlPolicy.IsAllowedHttps(url, _allowedHosts))
-        {
-            return null;
-        }
-
+        // SocketsHttpHandler does not follow redirects. Google Books cover URLs
+        // can redirect to books.googleusercontent.com.
+        var current = url;
         try
         {
-            if (!await CoverUrlPolicy.ResolvesToPublicHostAsync(url, _addresses, cancellationToken))
+            for (var hop = 0; hop <= MaxRedirects; hop++)
             {
-                _logger.LogInformation("Refused cover URL {Url} because the host is not a public address.", url);
-                return null;
-            }
+                if (!CoverUrlPolicy.IsAllowedFetch(current, _allowedHosts, allowImageCdnHosts: hop > 0))
+                {
+                    if (hop > 0)
+                    {
+                        _logger.LogInformation("Refused cover redirect {Url}.", current);
+                    }
 
-            using var response = await _http.GetAsync(url, cancellationToken);
-            if (!response.IsSuccessStatusCode)
-            {
-                return null;
-            }
+                    return null;
+                }
 
-            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-            return IsUsableImage(bytes) ? bytes : null;
+                if (!await CoverUrlPolicy.ResolvesToPublicHostAsync(current, _addresses, cancellationToken))
+                {
+                    _logger.LogInformation("Refused cover URL {Url} because the host is not a public address.", current);
+                    return null;
+                }
+
+                using var response = await _http.GetAsync(current, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                if (IsRedirect(response.StatusCode))
+                {
+                    if (hop == MaxRedirects)
+                    {
+                        return null;
+                    }
+
+                    var next = ResolveRedirect(current, response.Headers.Location);
+                    if (next is null)
+                    {
+                        return null;
+                    }
+
+                    current = next;
+                    continue;
+                }
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    return null;
+                }
+
+                var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+                return IsUsableImage(bytes) ? bytes : null;
+            }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
-            _logger.LogInformation("Cover download failed for {Url}.", url);
+            _logger.LogInformation("Cover download failed for {Url}.", current);
             return null;
         }
+
+        return null;
     }
 
-    private IEnumerable<string> CandidateUrls(Book book)
+    private static bool IsRedirect(HttpStatusCode status) =>
+        status is HttpStatusCode.MovedPermanently
+            or HttpStatusCode.Redirect
+            or HttpStatusCode.RedirectMethod
+            or HttpStatusCode.TemporaryRedirect
+            or HttpStatusCode.PermanentRedirect;
+
+    private static string? ResolveRedirect(string currentUrl, Uri? location)
     {
+        if (location is null || !Uri.TryCreate(currentUrl, UriKind.Absolute, out var current))
+        {
+            return null;
+        }
+
+        var next = location.IsAbsoluteUri ? location : new Uri(current, location);
+        return next.IsAbsoluteUri ? next.AbsoluteUri : null;
+    }
+
+    private async Task<IReadOnlyList<string>> CandidateUrlsAsync(Book book, CancellationToken cancellationToken)
+    {
+        var urls = new List<string>();
         if (CoverUrlPolicy.IsAllowedHttps(book.CoverUrl, _allowedHosts))
         {
-            yield return book.CoverUrl!;
+            urls.Add(book.CoverUrl!);
         }
 
         var isbn = new string((book.Isbn ?? "").Where(char.IsAsciiDigit).ToArray());
-        if (isbn.Length is 10 or 13)
+        if (isbn.Length is 10 or 13 && !IsMiss("isbn:" + isbn))
         {
-            var openLibrary = $"https://covers.openlibrary.org/b/isbn/{isbn}-L.jpg";
-            if (CoverUrlPolicy.IsAllowedHttps(openLibrary, _allowedHosts)
-                && !string.Equals(book.CoverUrl, openLibrary, StringComparison.OrdinalIgnoreCase))
+            var lookedUp = await _googleBooks.FindCoverUrlAsync(isbn, cancellationToken);
+            if (string.IsNullOrWhiteSpace(lookedUp))
             {
-                yield return openLibrary;
+                RememberMiss("isbn:" + isbn);
+            }
+            else if (!urls.Contains(lookedUp, StringComparer.OrdinalIgnoreCase))
+            {
+                urls.Add(lookedUp);
             }
         }
+
+        return urls;
     }
 
     private string CachePath(Book book)
@@ -152,7 +211,7 @@ public sealed class CoverImageService : ICoverImageService
             name = name.Replace(invalid, '-');
         }
 
-        return Path.Combine(_cacheDirectory, name + ".img");
+        return Path.Combine(_cacheDirectory, name + ".gbooks.img");
     }
 
     private byte[]? TryReadStored(string? coverUrl)

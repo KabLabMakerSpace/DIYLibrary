@@ -80,6 +80,7 @@ public static class LibraryEventType
     public const string MemberUpdated = "MemberUpdated";
     public const string LibrarianReturn = "LibrarianReturn";
     public const string LibrarianLogin = "LibrarianLogin";
+    public const string HostReboot = "HostReboot";
 }
 
 public static class KioskUndoAction
