@@ -1,0 +1,21 @@
+[Unit]
+Description=DIYLibrary Chromium kiosk
+After=graphical.target diylibrary.service
+Wants=diylibrary.service
+PartOf=graphical.target
+
+[Service]
+Type=simple
+User=@KIOSK_USER@
+Group=@KIOSK_GROUP@
+Environment=XDG_RUNTIME_DIR=/run/user/@KIOSK_UID@
+Environment=HOME=@KIOSK_HOME@
+ExecStart=/opt/diylibrary/bin/kiosk-browser.sh
+Restart=always
+RestartSec=2
+# The launcher waits until the app answers and a desktop session exists.
+TimeoutStartSec=0
+SyslogIdentifier=diylibrary-kiosk
+
+[Install]
+WantedBy=graphical.target
