@@ -2,6 +2,7 @@ using DIYLibrary.Web.Data;
 using DIYLibrary.Web.Middleware;
 using DIYLibrary.Web.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.Extensions.Http;
 
 // --add-librarian <badge> [name] flags a member as a librarian, creating the member if the badge is new.
 // It is how the first librarian is set up on a fresh install, before anyone can open the admin area.
@@ -59,7 +60,10 @@ builder.Services.AddSingleton<ILoanRepository, LoanRepository>();
 builder.Services.AddSingleton<IEventRepository, EventRepository>();
 builder.Services.AddSingleton<ILoanService, LoanService>();
 builder.Services.AddSingleton<IHostAddressLookup, DnsHostAddressLookup>();
-builder.Services.AddHttpClient<ICoverImageService, CoverImageService>(client =>
+// One shared cover service so a shelf of image tags shares the disk cache,
+// the miss list, and a single in-flight download per book. A typed client
+// would construct a new service per request and throw that away.
+builder.Services.AddHttpClient("covers", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(4);
     client.DefaultRequestHeaders.UserAgent.ParseAdd("DIYLibrary/1.0 (kiosk cover cache)");
@@ -68,13 +72,33 @@ builder.Services.AddHttpClient<ICoverImageService, CoverImageService>(client =>
     // CoverImageService follows redirects itself so each hop is allowlisted
     // and checked for a public address. Google Books covers may redirect to
     // books.googleusercontent.com.
-    AllowAutoRedirect = false
+    AllowAutoRedirect = false,
+    PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    MaxConnectionsPerServer = 4
 });
-builder.Services.AddHttpClient<IGoogleBooksCoverLookup, GoogleBooksCoverLookup>(client =>
+builder.Services.AddHttpClient("google-books", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(8);
     client.DefaultRequestHeaders.UserAgent.ParseAdd("DIYLibrary/1.0 (kiosk cover cache)");
-}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    AllowAutoRedirect = false,
+    PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    MaxConnectionsPerServer = 4
+});
+builder.Services.AddSingleton<IGoogleBooksCoverLookup>(sp => new GoogleBooksCoverLookup(
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient("google-books"),
+    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<LibraryOptions>>(),
+    sp.GetRequiredService<ILogger<GoogleBooksCoverLookup>>()));
+builder.Services.AddSingleton<ICoverImageService>(sp => new CoverImageService(
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient("covers"),
+    sp.GetRequiredService<IHostEnvironment>(),
+    sp.GetRequiredService<TimeProvider>(),
+    sp.GetRequiredService<ILogger<CoverImageService>>(),
+    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<LibraryOptions>>(),
+    sp.GetRequiredService<IHostAddressLookup>(),
+    sp.GetRequiredService<IGoogleBooksCoverLookup>()));
+builder.Services.AddHostedService<CoverWarmupService>();
 builder.Services.AddSingleton<IOpenLibraryClient, OpenLibraryClient>();
 builder.Services.AddSingleton<IHostCommand, ProcessHostCommand>();
 builder.Services.AddSingleton<IHostReboot, SystemdHostReboot>();
@@ -119,12 +143,27 @@ app.Use(async (context, next) =>
         headers["X-Frame-Options"] = "DENY";
         headers["Content-Security-Policy"] = "frame-ancestors 'none'";
         headers["Referrer-Policy"] = "no-referrer";
+        // asp-append-version puts a content hash in ?v=. MapStaticAssets still
+        // marks those URLs no-cache, so every scan revalidated the stylesheets.
+        // The hash changes when the file changes, so a year-long cache is safe.
+        var path = context.Request.Path.Value;
+        if (!string.IsNullOrEmpty(path)
+            && context.Request.Query.ContainsKey("v")
+            && (path.EndsWith(".css", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".js", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".woff2", StringComparison.OrdinalIgnoreCase)))
+        {
+            headers["Cache-Control"] = "public, max-age=31536000, immutable";
+        }
+
         return Task.CompletedTask;
     });
     await next();
 });
 
-app.UseStaticFiles();
+// MapStaticAssets serves the fingerprinted files with compression and a long
+// cache lifetime. UseStaticFiles would answer first and skip both.
 app.UseRouting();
 app.UseSession();
 app.UseMiddleware<LanOnlyAdminMiddleware>();

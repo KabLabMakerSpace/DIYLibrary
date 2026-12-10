@@ -7,6 +7,7 @@ public interface ILoanRepository
 {
     Task<Loan?> GetByIdAsync(long id, CancellationToken cancellationToken = default);
     Task<Loan?> GetOpenByBookIdAsync(long bookId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Loan>> ListOpenByBookIdsAsync(IReadOnlyCollection<long> bookIds, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<OpenLoanSummary>> ListOpenAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<OpenLoanSummary>> ListOpenByMemberAsync(long memberId, CancellationToken cancellationToken = default);
     Task<Loan> CheckoutAsync(long bookId, long memberId, DateTimeOffset checkedOutAt, DateTimeOffset dueAt, string eventDetails, CancellationToken cancellationToken = default);
@@ -59,6 +60,25 @@ public sealed class LoanRepository : ILoanRepository
             """,
             new { bookId },
             cancellationToken: cancellationToken));
+    }
+
+    public async Task<IReadOnlyList<Loan>> ListOpenByBookIdsAsync(IReadOnlyCollection<long> bookIds, CancellationToken cancellationToken = default)
+    {
+        if (bookIds.Count == 0)
+        {
+            return [];
+        }
+
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        var rows = await connection.QueryAsync<Loan>(new CommandDefinition(
+            """
+            SELECT Id, BookId, MemberId, CheckedOutAt, DueAt, ReturnedAt
+            FROM Loans
+            WHERE ReturnedAt IS NULL AND BookId IN @bookIds
+            """,
+            new { bookIds },
+            cancellationToken: cancellationToken));
+        return rows.ToList();
     }
 
     public async Task<IReadOnlyList<OpenLoanSummary>> ListOpenAsync(CancellationToken cancellationToken = default)

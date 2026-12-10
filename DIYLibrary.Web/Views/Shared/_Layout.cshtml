@@ -9,8 +9,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - @Configuration["BrandName"]</title>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/kiosk.css" asp-append-version="true" />
 </head>
@@ -49,7 +48,7 @@
                     </ul>
                     @if (User.Identity?.IsAuthenticated == true)
                     {
-                        <span class="me-3"><i class="bi bi-person-badge-fill" aria-hidden="true"></i> @User.Identity.Name</span>
+                        <span class="me-3">@Html.Raw(UiIcons.PersonBadge()) @User.Identity.Name</span>
                         <form method="post" asp-controller="Account" asp-action="Logout">
                             @Html.AntiForgeryToken()
                             <button class="btn btn-danger rounded-3 fw-bold" type="submit">Log out</button>
@@ -73,7 +72,10 @@
             </div>
         </main>
     }
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @if (!isKiosk)
+    {
+        <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js" asp-append-version="true"></script>
+    }
     <script src="~/js/scan.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

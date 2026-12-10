@@ -37,7 +37,7 @@ public sealed class MemberRepository : IMemberRepository
         var normalized = ScanCodes.NormalizeMemberBadge(barcode);
         await using var connection = await _db.OpenAsync(cancellationToken);
         return await connection.QuerySingleOrDefaultAsync<Member>(new CommandDefinition(
-            $"SELECT {Columns} FROM Members WHERE UPPER(BadgeBarcode) = @normalized",
+            $"SELECT {Columns} FROM Members WHERE BadgeBarcode = @normalized",
             new { normalized },
             cancellationToken: cancellationToken));
     }

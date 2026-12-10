@@ -23,7 +23,9 @@ public static partial class GoogleBooksCovers
             return null;
         }
 
-        return $"https://{ImageHost}/books/content?id={volumeId}&printsec=frontcover&img=1&zoom=3&source=gbs_api";
+        // zoom=2 is about 300px on the long side. The kiosk card is 224px, so zoom=3
+        // (often 500px and up) spends decode time the 7" panel cannot show.
+        return $"https://{ImageHost}/books/content?id={volumeId}&printsec=frontcover&img=1&zoom=2&source=gbs_api";
     }
 
     public static string? CoverUrlFromVolumeJson(string json)
@@ -125,6 +127,21 @@ public static partial class GoogleBooksCovers
         return CoverUrlForVolume(id);
     }
 
+    /// <summary>
+    /// Front cover for an ISBN without a volumes API call or an HTML page fetch.
+    /// Google returns a placeholder image when it has no art; the caller rejects that.
+    /// </summary>
+    public static string? DirectIsbnCoverUrl(string? isbn)
+    {
+        var digits = new string((isbn ?? "").Where(char.IsAsciiDigit).ToArray());
+        if (digits.Length is not (10 or 13))
+        {
+            return null;
+        }
+
+        return $"https://{ImageHost}/books/content?vid=ISBN{digits}&printsec=frontcover&img=1&zoom=2&source=gbs_api";
+    }
+
     private static string? QueryValue(string query, string name)
     {
         var trimmed = query.TrimStart('?');
@@ -180,10 +197,15 @@ public sealed class GoogleBooksCoverLookup : IGoogleBooksCoverLookup
             return null;
         }
 
-        var fromApi = await TryVolumesApiAsync(digits, cancellationToken);
-        if (fromApi is not null)
+        // Anonymous volumes calls are rejected often enough (HTTP 429) that they
+        // only add a round trip. A configured key still tries the API first.
+        if (_apiKey.Length > 0)
         {
-            return fromApi;
+            var fromApi = await TryVolumesApiAsync(digits, cancellationToken);
+            if (fromApi is not null)
+            {
+                return fromApi;
+            }
         }
 
         return await TryBookPageAsync(digits, cancellationToken);

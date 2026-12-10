@@ -6,6 +6,7 @@ namespace DIYLibrary.Web.Data;
 public interface IBookRepository
 {
     Task<Book?> GetByIdAsync(long id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Book>> GetByIdsAsync(IReadOnlyCollection<long> ids, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Book>> ListAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Book>> FindAllByScanCodeAsync(string code, CancellationToken cancellationToken = default);
     Task<int> CountAsync(CancellationToken cancellationToken = default);
@@ -28,6 +29,21 @@ public sealed class BookRepository : IBookRepository
             cancellationToken: cancellationToken));
     }
 
+    public async Task<IReadOnlyList<Book>> GetByIdsAsync(IReadOnlyCollection<long> ids, CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        var rows = await connection.QueryAsync<Book>(new CommandDefinition(
+            $"SELECT {Columns} FROM Books WHERE Id IN @ids",
+            new { ids },
+            cancellationToken: cancellationToken));
+        return rows.ToList();
+    }
+
     public async Task<IReadOnlyList<Book>> ListAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = await _db.OpenAsync(cancellationToken);
@@ -43,15 +59,16 @@ public sealed class BookRepository : IBookRepository
         var digits = new string(trimmed.Where(char.IsAsciiDigit).ToArray());
         var isbnDigits = digits.Length is 10 or 13 ? digits : "";
 
+        // The OR of an equality and a REPLACE() made SQLite scan the shelf.
+        // A 10 or 13 digit scan uses the generated IsbnDigits index. Anything
+        // else is an exact barcode match.
+        var sql = isbnDigits.Length > 0
+            ? $"SELECT {Columns} FROM Books WHERE IsbnDigits = @isbnDigits ORDER BY CopyNumber, Id"
+            : $"SELECT {Columns} FROM Books WHERE Isbn = @trimmed ORDER BY CopyNumber, Id";
+
         await using var connection = await _db.OpenAsync(cancellationToken);
         var rows = await connection.QueryAsync<Book>(new CommandDefinition(
-            $"""
-            SELECT {Columns}
-            FROM Books
-            WHERE Isbn = @trimmed
-               OR (@isbnDigits <> '' AND REPLACE(REPLACE(IFNULL(Isbn, ''), '-', ''), ' ', '') = @isbnDigits)
-            ORDER BY CopyNumber, Id
-            """,
+            sql,
             new { trimmed, isbnDigits },
             cancellationToken: cancellationToken));
         return rows.ToList();
