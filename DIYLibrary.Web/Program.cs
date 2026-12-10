@@ -44,8 +44,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Cookie.HttpOnly = true;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
-        // Signing in is tied to a member row, so removing the librarian flag or deactivating
-        // the member ends any open admin session on its next request.
+        // Signing in is tied to a member row. Deactivating the member ends the session.
+        // A librarian session also ends when the librarian flag is removed. A member
+        // session never gains librarian access from that check.
         options.Events.OnValidatePrincipal = LibrarianSession.ValidateAsync;
     });
 builder.Services.AddAuthorization();
@@ -58,6 +59,7 @@ builder.Services.AddSingleton<IBookRepository, BookRepository>();
 builder.Services.AddSingleton<ILoanRepository, LoanRepository>();
 builder.Services.AddSingleton<IEventRepository, EventRepository>();
 builder.Services.AddSingleton<ILoanService, LoanService>();
+builder.Services.AddSingleton<IDashboardService, DashboardService>();
 builder.Services.AddSingleton<IHostAddressLookup, DnsHostAddressLookup>();
 builder.Services.AddHttpClient<ICoverImageService, CoverImageService>(client =>
 {

@@ -7,9 +7,16 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 
 namespace DIYLibrary.Web.Services;
 
+public static class LibraryRoles
+{
+    public const string Librarian = "Librarian";
+    public const string Member = "Member";
+}
+
 /// <summary>
-/// Builds and checks the admin cookie for a librarian. The cookie carries the member id,
-/// and every request confirms that member is still active and still a librarian.
+/// Builds and checks the sign-in cookie. The cookie carries the member id.
+/// A librarian sign-in ends if that member is inactive or loses the librarian flag.
+/// A member sign-in ends if that member is inactive, and it never becomes a librarian sign-in.
 /// </summary>
 public static class LibrarianSession
 {
@@ -19,7 +26,19 @@ public static class LibrarianSession
             [
                 new Claim(ClaimTypes.NameIdentifier, librarian.Id.ToString(CultureInfo.InvariantCulture)),
                 new Claim(ClaimTypes.Name, librarian.Name),
-                new Claim(ClaimTypes.Role, "Librarian")
+                new Claim(ClaimTypes.Role, LibraryRoles.Librarian)
+            ],
+            CookieAuthenticationDefaults.AuthenticationScheme);
+        return new ClaimsPrincipal(identity);
+    }
+
+    public static ClaimsPrincipal CreateMemberPrincipal(Member member)
+    {
+        var identity = new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, member.Id.ToString(CultureInfo.InvariantCulture)),
+                new Claim(ClaimTypes.Name, member.Name),
+                new Claim(ClaimTypes.Role, LibraryRoles.Member)
             ],
             CookieAuthenticationDefaults.AuthenticationScheme);
         return new ClaimsPrincipal(identity);
@@ -29,6 +48,11 @@ public static class LibrarianSession
         httpContext.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,
             CreatePrincipal(librarian));
+
+    public static Task SignInMemberAsync(HttpContext httpContext, Member member) =>
+        httpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            CreateMemberPrincipal(member));
 
     public static long? MemberId(ClaimsPrincipal? principal)
     {
@@ -43,7 +67,27 @@ public static class LibrarianSession
         var member = id is { } memberId
             ? await members.GetByIdAsync(memberId, context.HttpContext.RequestAborted)
             : null;
-        if (member is not { IsActive: true, IsLibrarian: true })
+        if (member is not { IsActive: true })
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return;
+        }
+
+        // Librarian access is rechecked every request. Losing the flag signs that person out
+        // instead of leaving them in the librarian area. A member cookie stays a member cookie.
+        if (context.Principal?.IsInRole(LibraryRoles.Librarian) == true)
+        {
+            if (!member.IsLibrarian)
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+
+            return;
+        }
+
+        if (context.Principal?.IsInRole(LibraryRoles.Member) != true)
         {
             context.RejectPrincipal();
             await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);

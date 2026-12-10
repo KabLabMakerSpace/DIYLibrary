@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace DIYLibrary.Web.Controllers;
 
-[Authorize]
+[Authorize(Roles = LibraryRoles.Librarian)]
 [Route("api/books")]
 public sealed class CatalogBooksController : Controller
 {
@@ -66,7 +66,7 @@ public sealed class CatalogBooksController : Controller
     }
 }
 
-[Authorize]
+[Authorize(Roles = LibraryRoles.Librarian)]
 [Route("api/members")]
 public sealed class CatalogMembersController : Controller
 {
@@ -97,18 +97,18 @@ public sealed class CatalogMembersController : Controller
     }
 }
 
-[Authorize]
+[Authorize(Roles = LibraryRoles.Librarian + "," + LibraryRoles.Member)]
 [Route("api/loans")]
 public sealed class CatalogLoansController : Controller
 {
-    private readonly ILoanRepository _loans;
+    private readonly IDashboardService _dashboard;
 
-    public CatalogLoansController(ILoanRepository loans) => _loans = loans;
+    public CatalogLoansController(IDashboardService dashboard) => _dashboard = dashboard;
 
     [HttpGet("open")]
     public async Task<IActionResult> Open(long memberId, CancellationToken cancellationToken)
     {
-        var loans = await _loans.ListOpenByMemberAsync(memberId, cancellationToken);
+        var loans = await _dashboard.OpenLoansAsync(User, memberId, cancellationToken);
         return Json(loans);
     }
 }

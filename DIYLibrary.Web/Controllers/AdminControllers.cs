@@ -11,51 +11,47 @@ using Microsoft.Extensions.Options;
 
 namespace DIYLibrary.Web.Controllers;
 
-[Authorize]
+[Authorize(Roles = LibraryRoles.Librarian + "," + LibraryRoles.Member)]
 public sealed class DashboardController : Controller
 {
-    private readonly IMemberRepository _members;
-    private readonly IBookRepository _books;
-    private readonly ILoanRepository _loans;
+    private readonly IDashboardService _dashboard;
     private readonly IEventRepository _events;
     private readonly IHostReboot _reboot;
     private readonly TimeProvider _time;
+    private readonly LibraryOptions _options;
 
     public DashboardController(
-        IMemberRepository members,
-        IBookRepository books,
-        ILoanRepository loans,
+        IDashboardService dashboard,
         IEventRepository events,
         IHostReboot reboot,
-        TimeProvider time)
+        TimeProvider time,
+        IOptions<LibraryOptions> options)
     {
-        _members = members;
-        _books = books;
-        _loans = loans;
+        _dashboard = dashboard;
         _events = events;
         _reboot = reboot;
         _time = time;
+        _options = options.Value;
     }
 
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
-        var open = await _loans.ListOpenAsync(cancellationToken);
-        var now = _time.GetUtcNow();
-        var model = new DashboardViewModel
+        var model = await _dashboard.LoadAsync(User, cancellationToken);
+        if (model.IsPersonal)
         {
-            MemberCount = await _members.CountAsync(cancellationToken),
-            BookCount = await _books.CountAsync(cancellationToken),
-            OpenLoanCount = open.Count,
-            OverdueCount = open.Count(loan => loan.IsOverdue(now)),
-            RecentEvents = await _events.ListRecentAsync(12, cancellationToken)
-        };
+            ViewData["IdleLogout"] = true;
+            ViewData["TimeoutSeconds"] = _options.KioskTimeoutSeconds;
+        }
+
         return View(model);
     }
 
     [HttpGet]
+    [Authorize(Roles = LibraryRoles.Librarian)]
     public IActionResult Reboot() => View();
 
     [HttpPost]
+    [Authorize(Roles = LibraryRoles.Librarian)]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Reboot(CancellationToken cancellationToken)
     {
@@ -171,7 +167,7 @@ public sealed class AccountController : Controller
     }
 }
 
-[Authorize]
+[Authorize(Roles = LibraryRoles.Librarian)]
 public sealed class BooksController : Controller
 {
     private readonly IBookRepository _books;
@@ -263,7 +259,7 @@ public sealed class BooksController : Controller
     }
 }
 
-[Authorize]
+[Authorize(Roles = LibraryRoles.Librarian)]
 public sealed class MembersController : Controller
 {
     private readonly IMemberRepository _members;
@@ -395,7 +391,7 @@ public sealed class MembersController : Controller
         && await _members.CountActiveLibrariansAsync(cancellationToken) <= 1;
 }
 
-[Authorize]
+[Authorize(Roles = LibraryRoles.Librarian)]
 public sealed class LoansController : Controller
 {
     private readonly ILoanRepository _loans;

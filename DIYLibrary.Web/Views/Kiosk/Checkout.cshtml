@@ -165,6 +165,10 @@
     {
         <p class="fs-3 fw-bold mt-2 mb-0">Scan your librarian @badgeNameLower to continue.</p>
     }
+    @if (Model.PromptForMemberHome)
+    {
+        <p class="fs-3 fw-bold mt-2 mb-0">Scan your membership @badgeNameLower to open your loans.</p>
+    }
 </form>
 
 <noscript>
