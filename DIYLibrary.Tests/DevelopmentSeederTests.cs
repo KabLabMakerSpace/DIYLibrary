@@ -23,7 +23,7 @@ public sealed class DevelopmentSeederTests
         Assert.Contains(books, book => book.Isbn == "9781419708459");
         Assert.All(books, book =>
         {
-            Assert.Equal($"https://covers.openlibrary.org/b/isbn/{book.Isbn}-L.jpg", book.CoverUrl);
+            Assert.Null(book.CoverUrl);
             Assert.StartsWith("978", book.Isbn, StringComparison.Ordinal);
             Assert.Equal(13, book.Isbn!.Length);
         });

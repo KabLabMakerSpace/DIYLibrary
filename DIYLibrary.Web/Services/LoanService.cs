@@ -128,17 +128,20 @@ public sealed class LoanService : ILoanService
 
         var borrowed = new List<LoanResult>();
         var problems = new List<string>();
-        foreach (var bookId in bookIds.Distinct())
+        var ids = bookIds.Distinct().ToArray();
+        var books = (await _books.GetByIdsAsync(ids, cancellationToken)).ToDictionary(book => book.Id);
+        var openIds = (await _loans.ListOpenByBookIdsAsync(ids, cancellationToken))
+            .Select(loan => loan.BookId)
+            .ToHashSet();
+        foreach (var bookId in ids)
         {
-            var book = await _books.GetByIdAsync(bookId, cancellationToken);
-            if (book is null)
+            if (!books.TryGetValue(bookId, out var book))
             {
                 problems.Add("A book in the bag is no longer in the catalog.");
                 continue;
             }
 
-            var open = await _loans.GetOpenByBookIdAsync(book.Id, cancellationToken);
-            if (open is not null)
+            if (openIds.Contains(book.Id))
             {
                 problems.Add($"{book.Title} is already checked out.");
                 continue;

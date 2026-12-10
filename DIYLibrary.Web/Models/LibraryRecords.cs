@@ -146,6 +146,7 @@ public sealed class BagItem
 
 public sealed class CheckoutLine
 {
+    public long BookId { get; set; }
     public string Title { get; set; } = "";
     public string? Author { get; set; }
     public string? CoverUrl { get; set; }
@@ -164,6 +165,7 @@ public sealed class KioskViewModel
     public string? ConfirmTitle { get; set; }
     public string? ConfirmAuthor { get; set; }
     public string? ConfirmCover { get; set; }
+    public long? ConfirmBookId { get; set; }
     public DateTimeOffset? ConfirmDue { get; set; }
     public bool CanUndo { get; set; }
     public int TimeoutSeconds { get; set; } = 30;

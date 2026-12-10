@@ -179,7 +179,8 @@
         if (nextLeft + gallery.clientWidth >= gallery.scrollWidth - 2) {
           nextLeft = 0;
         }
-        gallery.scrollTo({ left: nextLeft, behavior: "smooth" });
+        // Instant advance. A smooth scroll of decoded covers drops frames on a Pi.
+        gallery.scrollTo({ left: nextLeft, behavior: "auto" });
       }, 4000);
     }
 

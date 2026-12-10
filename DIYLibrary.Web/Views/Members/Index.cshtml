@@ -41,7 +41,7 @@
                             <input type="hidden" name="librarian" value="@(member.IsLibrarian ? "false" : "true")" />
                             @if (member.IsLibrarian)
                             {
-                                <span class="badge text-bg-warning"><i class="bi bi-person-badge-fill" aria-hidden="true"></i> Librarian</span>
+                                <span class="badge text-bg-warning">@Html.Raw(UiIcons.PersonBadge()) Librarian</span>
                             }
                             <button class="btn @(member.IsLibrarian ? "btn-outline-secondary" : "btn-outline-primary") rounded-3 fw-bold" type="submit">@(member.IsLibrarian ? "Remove librarian" : "Make librarian")</button>
                         </form>

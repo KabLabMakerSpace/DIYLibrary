@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 using DIYLibrary.Web.Data;
 using DIYLibrary.Web.Models;
@@ -86,7 +87,18 @@ public sealed class KioskController : Controller
         var bytes = await _covers.TryGetAsync(book, cancellationToken);
         if (bytes is null)
         {
+            // A missing cover must not stick in the browser. The next visit should
+            // see the image once the cache has it.
+            Response.Headers["Cache-Control"] = "no-store";
             return File(System.Text.Encoding.UTF8.GetBytes(PlaceholderSvg(book)), "image/svg+xml");
+        }
+
+        var etag = "\"" + Convert.ToHexString(SHA256.HashData(bytes))[..16] + "\"";
+        Response.Headers.ETag = etag;
+        Response.Headers["Cache-Control"] = "public, max-age=86400";
+        if (Request.Headers.IfNoneMatch.ToString().Contains(etag, StringComparison.Ordinal))
+        {
+            return StatusCode(StatusCodes.Status304NotModified);
         }
 
         return File(bytes, ImageContentType(bytes));
@@ -347,6 +359,9 @@ public sealed class KioskController : Controller
             ConfirmTitle = TempData["ConfirmTitle"] as string,
             ConfirmAuthor = TempData["ConfirmAuthor"] as string,
             ConfirmCover = TempData["ConfirmCover"] as string,
+            ConfirmBookId = long.TryParse(TempData["ConfirmBookId"] as string, NumberStyles.None, CultureInfo.InvariantCulture, out var confirmBookId)
+                ? confirmBookId
+                : null,
             CanUndo = !string.IsNullOrEmpty(HttpContext.Session.GetString(KioskSession.Undo)),
             Bag = await LoadBagAsync(cancellationToken),
             ConfirmLines = ReadConfirmLines()
@@ -396,6 +411,7 @@ public sealed class KioskController : Controller
         if (CoverUrls.IsHttps(result.Book.CoverUrl))
         {
             TempData["ConfirmCover"] = result.Book.CoverUrl;
+            TempData["ConfirmBookId"] = result.Book.Id.ToString(CultureInfo.InvariantCulture);
         }
 
         if (result.Action == LoanAction.Borrowed)
@@ -422,6 +438,7 @@ public sealed class KioskController : Controller
             {
                 Title = item.Book!.Title,
                 Author = item.Book.Author,
+                BookId = item.Book!.Id,
                 CoverUrl = CoverUrls.IsHttps(item.Book.CoverUrl) ? item.Book.CoverUrl : null,
                 DueAt = item.Loan!.DueAt
             })
@@ -433,6 +450,7 @@ public sealed class KioskController : Controller
             TempData["ConfirmTitle"] = lines[0].Title;
             TempData["ConfirmAuthor"] = lines[0].Author;
             TempData["ConfirmCover"] = lines[0].CoverUrl;
+            TempData["ConfirmBookId"] = lines[0].BookId.ToString(CultureInfo.InvariantCulture);
             TempData["ConfirmDue"] = lines[0].DueAt.ToString("O", CultureInfo.InvariantCulture);
         }
 
@@ -476,11 +494,17 @@ public sealed class KioskController : Controller
 
     private async Task<IReadOnlyList<BagItem>> LoadBagAsync(CancellationToken cancellationToken)
     {
-        var items = new List<BagItem>();
-        foreach (var bookId in GetBag())
+        var ids = GetBag();
+        if (ids.Count == 0)
         {
-            var book = await _books.GetByIdAsync(bookId, cancellationToken);
-            if (book is null)
+            return [];
+        }
+
+        var books = (await _books.GetByIdsAsync(ids, cancellationToken)).ToDictionary(book => book.Id);
+        var items = new List<BagItem>();
+        foreach (var bookId in ids)
+        {
+            if (!books.TryGetValue(bookId, out var book))
             {
                 continue;
             }

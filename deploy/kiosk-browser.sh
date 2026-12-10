@@ -34,4 +34,5 @@ exec "$BROWSER" \
   --check-for-update-interval=31536000 \
   --autoplay-policy=no-user-gesture-required \
   --touch-events=enabled \
+  --disable-smooth-scrolling \
   "$URL"

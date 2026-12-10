@@ -64,3 +64,10 @@ body.theme-app {
 .reboot-actions .btn {
   min-height: 64px;
 }
+
+.ui-icon {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+  display: inline-block;
+}
