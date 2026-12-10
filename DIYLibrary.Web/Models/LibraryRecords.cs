@@ -60,6 +60,19 @@ public sealed class OpenLoanSummary
     public bool IsOverdue(DateTimeOffset now) => DueAt < now;
 }
 
+public sealed class ReturnedLoanSummary
+{
+    public long LoanId { get; set; }
+    public long BookId { get; set; }
+    public long MemberId { get; set; }
+    public string Title { get; set; } = "";
+    public string? Author { get; set; }
+    public string MemberName { get; set; } = "";
+    public DateTimeOffset CheckedOutAt { get; set; }
+    public DateTimeOffset DueAt { get; set; }
+    public DateTimeOffset ReturnedAt { get; set; }
+}
+
 public static class BookStatus
 {
     public const string Available = "Available";
@@ -172,6 +185,7 @@ public sealed class KioskViewModel
 
     public bool HoldSession => Member is not null || Bag.Count > 0;
     public bool PromptForLibrarian { get; set; }
+    public bool PromptForMemberHome { get; set; }
 }
 
 public sealed class BookListViewModel
@@ -187,9 +201,19 @@ public sealed class KioskHomeViewModel
 
 public sealed class DashboardViewModel
 {
+    public bool IsPersonal { get; set; }
+    public string MemberName { get; set; } = "";
+    public DateTimeOffset GeneratedAt { get; set; }
+    public DateTimeOffset DueSoonUntil { get; set; }
+    public int DueSoonDays { get; set; }
     public int MemberCount { get; set; }
     public int BookCount { get; set; }
     public int OpenLoanCount { get; set; }
+    public int DueSoonCount { get; set; }
     public int OverdueCount { get; set; }
+    public IReadOnlyList<OpenLoanSummary> CurrentLoans { get; set; } = [];
+    public IReadOnlyList<OpenLoanSummary> DueSoonLoans { get; set; } = [];
+    public IReadOnlyList<OpenLoanSummary> OverdueLoans { get; set; } = [];
+    public IReadOnlyList<ReturnedLoanSummary> History { get; set; } = [];
     public IReadOnlyList<LibraryEvent> RecentEvents { get; set; } = [];
 }

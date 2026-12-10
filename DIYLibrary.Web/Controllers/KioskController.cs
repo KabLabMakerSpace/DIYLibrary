@@ -257,6 +257,12 @@ public sealed class KioskController : Controller
         {
             await SignInLibrarianAsync(member, $"{member.Name} opened the librarian area by scanning their card.", cancellationToken);
         }
+        else if (bag.Count == 0 && IsDashboardHomeReturn())
+        {
+            // Any active member can open the home dashboard. The id is the member just
+            // resolved from this badge. A return URL to another admin page stays librarian-only.
+            await LibrarianSession.SignInMemberAsync(HttpContext, member);
+        }
         else
         {
             await SignOutLibrarianAsync();
@@ -272,6 +278,11 @@ public sealed class KioskController : Controller
             if (member.IsLibrarian)
             {
                 SetFlash($"Hello, {member.Name}. Librarian tools are open.", "success");
+                return RedirectAfterLibrarianSignIn();
+            }
+
+            if (IsDashboardHomeReturn())
+            {
                 return RedirectAfterLibrarianSignIn();
             }
 
@@ -348,11 +359,14 @@ public sealed class KioskController : Controller
 
     private async Task<IActionResult> RenderAsync(CancellationToken cancellationToken)
     {
+        var memberHome = IsDashboardHomeReturn();
         var model = new KioskViewModel
         {
             TimeoutSeconds = _options.KioskTimeoutSeconds,
             PromptForLibrarian = User.Identity?.IsAuthenticated != true
+                && !memberHome
                 && !string.IsNullOrEmpty(HttpContext.Session.GetString(KioskSession.LibrarianReturnUrl)),
+            PromptForMemberHome = User.Identity?.IsAuthenticated != true && memberHome,
             FlashMessage = TempData["Flash"] as string,
             FlashKind = TempData["FlashKind"] as string ?? "info",
             ConfirmAction = TempData["ConfirmAction"] as string,
@@ -596,6 +610,26 @@ public sealed class KioskController : Controller
     }
 
     private void ClearLibrarianReturn() => HttpContext.Session.Remove(KioskSession.LibrarianReturnUrl);
+
+    private bool IsDashboardHomeReturn()
+    {
+        var returnUrl = HttpContext.Session.GetString(KioskSession.LibrarianReturnUrl);
+        if (string.IsNullOrEmpty(returnUrl) || !Url.IsLocalUrl(returnUrl))
+        {
+            return false;
+        }
+
+        var path = returnUrl;
+        var query = path.IndexOfAny(['?', '#']);
+        if (query >= 0)
+        {
+            path = path[..query];
+        }
+
+        path = path.TrimEnd('/');
+        return path.Equals("/Dashboard", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/Dashboard/Index", StringComparison.OrdinalIgnoreCase);
+    }
 
     private IActionResult RedirectAfterLibrarianSignIn()
     {

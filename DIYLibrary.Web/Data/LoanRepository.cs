@@ -10,6 +10,7 @@ public interface ILoanRepository
     Task<IReadOnlyList<Loan>> ListOpenByBookIdsAsync(IReadOnlyCollection<long> bookIds, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<OpenLoanSummary>> ListOpenAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<OpenLoanSummary>> ListOpenByMemberAsync(long memberId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ReturnedLoanSummary>> ListHistoryByMemberAsync(long memberId, int take, CancellationToken cancellationToken = default);
     Task<Loan> CheckoutAsync(long bookId, long memberId, DateTimeOffset checkedOutAt, DateTimeOffset dueAt, string eventDetails, CancellationToken cancellationToken = default);
     Task ReturnAsync(Loan loan, DateTimeOffset returnedAt, string eventType, string eventDetails, CancellationToken cancellationToken = default);
     Task UndoCheckoutAsync(Loan loan, string eventDetails, DateTimeOffset timestamp, CancellationToken cancellationToken = default);
@@ -96,6 +97,33 @@ public sealed class LoanRepository : ILoanRepository
         var rows = await connection.QueryAsync<OpenLoanSummary>(new CommandDefinition(
             SummarySql + " AND l.MemberId = @memberId ORDER BY l.DueAt, b.Title",
             new { memberId },
+            cancellationToken: cancellationToken));
+        return rows.ToList();
+    }
+
+    public async Task<IReadOnlyList<ReturnedLoanSummary>> ListHistoryByMemberAsync(long memberId, int take, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        var rows = await connection.QueryAsync<ReturnedLoanSummary>(new CommandDefinition(
+            """
+            SELECT
+                l.Id AS LoanId,
+                l.BookId,
+                l.MemberId,
+                b.Title,
+                b.Author,
+                m.Name AS MemberName,
+                l.CheckedOutAt,
+                l.DueAt,
+                l.ReturnedAt
+            FROM Loans l
+            INNER JOIN Books b ON b.Id = l.BookId
+            INNER JOIN Members m ON m.Id = l.MemberId
+            WHERE l.ReturnedAt IS NOT NULL AND l.MemberId = @memberId
+            ORDER BY l.ReturnedAt DESC, l.Id DESC
+            LIMIT @take
+            """,
+            new { memberId, take },
             cancellationToken: cancellationToken));
         return rows.ToList();
     }
