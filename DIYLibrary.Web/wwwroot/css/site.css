@@ -23,6 +23,19 @@ body.theme-app {
   padding-right: 20px;
 }
 
+/* Raspberry Pi 480x800 touch screen (either orientation) crops the right edge,
+   so pull the whole page in from the right. Kiosk and admin both use theme-app. */
+@media (max-width: 800px) and (max-height: 800px) {
+  /* Fill the margin with the same washed primary so it doesn't show as a white strip. */
+  html:has(body.theme-app) {
+    background-color: #86b6fe;
+  }
+
+  body.theme-app {
+    margin-right: 24px;
+  }
+}
+
 .navbar.bg-primary {
   --bs-bg-opacity: 1;
 }
