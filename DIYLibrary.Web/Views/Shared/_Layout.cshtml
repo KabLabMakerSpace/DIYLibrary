@@ -86,6 +86,21 @@
     {
         <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js" asp-append-version="true"></script>
     }
+    else
+    {
+        @* Kiosk pages skip Bootstrap's JS to stay light on the Pi, so open and close the navbar menu here. *@
+        <script>
+            document.querySelectorAll('.navbar-toggler[data-bs-target]').forEach(function (button) {
+                var menu = document.querySelector(button.getAttribute('data-bs-target'));
+                if (!menu) return;
+                button.addEventListener('click', function () {
+                    var open = menu.classList.toggle('show');
+                    button.classList.toggle('collapsed', !open);
+                    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+                });
+            });
+        </script>
+    }
     <script src="~/js/scan.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
