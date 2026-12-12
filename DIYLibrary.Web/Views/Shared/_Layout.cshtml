@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/kiosk.css" asp-append-version="true" />
 </head>
-<body class="@(isKiosk ? "kiosk" : "") theme-app bg-primary"
+<body class="@(isKiosk ? "kiosk" : "") theme-app bg-primary pe-4"
       data-member-id="@(kiosk?.Member?.Id.ToString() ?? "")"
       data-hold-session="@(kiosk?.HoldSession == true ? "1" : "")"
       data-return-home="@(returnHome ? "1" : "")"
