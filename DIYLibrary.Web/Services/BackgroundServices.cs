@@ -196,7 +196,7 @@ public interface ILibrarianAuthenticator
 
     /// <summary>
     /// Resolves a kiosk scan to an active librarian.
-    /// A membership card matches <see cref="FindLibrarianAsync"/>.
+    /// A membership card (with or without the M- prefix) matches <see cref="FindLibrarianAsync"/>.
     /// A book matches only when its RFID tag is assigned to an active librarian.
     /// An ISBN never matches, and a book that is merely on loan does not match.
     /// </summary>
@@ -221,7 +221,7 @@ public sealed class LibrarianAuthenticator : ILibrarianAuthenticator
     public async Task<Member?> FindLibrarianAsync(string cardBarcode, CancellationToken cancellationToken = default)
     {
         var code = ScanCodes.Normalize(cardBarcode);
-        if (!ScanCodes.IsMemberCard(code))
+        if (!ScanCodes.IsValidMemberCard(code))
         {
             return null;
         }
@@ -233,9 +233,14 @@ public sealed class LibrarianAuthenticator : ILibrarianAuthenticator
     public async Task<Member?> FindLibrarianByScanAsync(string code, CancellationToken cancellationToken = default)
     {
         var normalized = ScanCodes.Normalize(code);
-        if (ScanCodes.IsMemberCard(normalized))
+        if (ScanCodes.HasMemberPrefix(normalized))
         {
             return await FindLibrarianAsync(normalized, cancellationToken);
+        }
+
+        if (await _members.GetByBarcodeAsync(normalized, cancellationToken) is { } cardholder)
+        {
+            return cardholder is { IsActive: true, IsLibrarian: true } ? cardholder : null;
         }
 
         var book = await _books.FindLibrarianCredentialByRfidAsync(normalized, cancellationToken);

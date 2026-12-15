@@ -23,7 +23,7 @@ This document is the design behind the scaffold in this repository. The [README]
 
 | User | What they are trying to do | How the kiosk responds |
 | --- | --- | --- |
-| Member | Check out a book on the way to a bench | Scan `M-…` card, then the book tag. The screen shows the title and the due date. |
+| Member | Check out a book on the way to a bench | Scan their card, then the book tag. The screen shows the title and the due date. |
 | Member | Return a book they already have | Scan the card, then the same tag. The loan closes and the screen says it was returned. |
 | Member | Borrow several books in one visit | Stay signed in and scan each tag. Each scan is its own borrow or return. |
 | Member | Undo a scan they did not mean | Tap **Undo** once. That reverses only the last checkout or return. |
@@ -32,7 +32,7 @@ This document is the design behind the scaffold in this repository. The [README]
 | Librarian | See what is overdue, or close a loan when a tag will not read | The loans page lists open loans and can mark one returned. |
 | Operator | Keep a copy of the database and remind people about overdue books | Nightly hosted services snapshot SQLite and count overdue loans. |
 
-Membership cards use an `M-` prefix so the kiosk can tell a card from a book tag without a mode switch. Book tags are 13.56 MHz UIDs (or an ISBN from the same barcode scanner).
+A membership card barcode can be any code; the old `M-` prefix is optional. The kiosk tells a card from a book without a mode switch by looking the scan up as a member first and then as a book. A code that starts with `M-` is always treated as a card. Book tags are 13.56 MHz UIDs (or an ISBN from the same barcode scanner). Because members are checked first, the app refuses a member card that matches a book's RFID tag or ISBN, and a book RFID tag or ISBN that matches a member card.
 
 ## Hardware
 
@@ -204,7 +204,7 @@ erDiagram
 
 ### Key SQL constraints
 
-- `Members.CardBarcode` is unique. The app stores it uppercased, so `m-1001` and `M-1001` are the same card.
+- `Members.CardBarcode` is unique. The app stores it uppercased, so `m-1001` and `M-1001` are the same card. It can be any code of up to 64 characters without spaces; `M-` is not required.
 - `Books.RfidTagId` is unique. Blank tags are stored as NULL, and SQLite allows many NULLs, so untagged copies can exist until a sticker is assigned.
 - `Books.Status` is `Available` or `OnLoan`.
 - `Loans.BookId` and `Loans.MemberId` are foreign keys. `PRAGMA foreign_keys = ON` is set on every connection.
@@ -233,7 +233,7 @@ Undo of a checkout deletes that open loan row and writes an `UndoCheckout` event
 ## Kiosk UX flow
 
 1. The checkout screen says **Scan a book** and shows one scan field. It tells librarians to scan their card or an assigned book. There is no separate librarian sign-in page in this flow.
-2. A card scan (`M-` plus at least one more character) loads the member's name and open loans. If that member is an active librarian, the same scan also opens the librarian menu. An unknown or inactive card stays on the screen with a reason and does not open the menu. A card that belongs to a member who is not a librarian does the usual checkout and does not open the menu.
+2. A card scan (a code that belongs to a member, or any code that starts with `M-`) loads the member's name and open loans. If that member is an active librarian, the same scan also opens the librarian menu. An unknown or inactive card stays on the screen with a reason and does not open the menu. A card that belongs to a member who is not a librarian does the usual checkout and does not open the menu.
 3. A book scan toggles that copy. On loan to this member means return. Available means borrow, due `LoanDays` from now. On loan to someone else is an error, not a transfer.
 4. The confirmation names the book, shows the cover when the URL is https on an allowed host, and offers **Undo**.
 5. With no pointer, key, or scan for `KioskTimeoutSeconds` (default 30), the page posts logout with the antiforgery token. The server session uses the same idle timeout. Activity also posts a heartbeat so the session does not expire while someone is only touching the screen.
@@ -325,16 +325,16 @@ The same tag posted again within 400ms is ignored. That absorbs the extra Enter 
 - The browser bundle of `@microsoft/signalr` 10 connects to `/hubs/rfid` and submits whatever arrives as `tagRead`. Keyboard mode never sends those events. The GPIO service will, once `Iot.Device.Bindings` (`Mfrc522` or `Pn532`) is wired.
 - Scanners should be programmed with an Enter suffix and no prefix. The kiosk trims the code and uppercases it.
 
-Card versus book is a prefix check, not a hidden mode. `M-` followed by more characters is a card. Anything else, after a member is signed in, is a tag or an ISBN. ISBNs may contain hyphens; lookup compares the digits when there are 10 or 13 of them.
+Card versus book is a lookup, not a hidden mode. `M-` followed by more characters is always a card. Any other code is a card when it is a member's barcode, and otherwise a tag or an ISBN. ISBNs may contain hyphens; lookup compares the digits when there are 10 or 13 of them.
 
 ## Admin features
 
 `/Admin` is cookie-authenticated.
 
-- Sign-in is a scan at the kiosk, not a separate form. It succeeds for an active member with `IsLibrarian` set, or for the RFID tag of a book assigned to such a member. Failures are logged without the card number or the tag. After 5 unrecognized membership cards from the same client address, card scans are locked, and each further failure doubles the wait, from 30 seconds up to 15 minutes. Book scans that are not librarian credentials keep working during that wait. A successful librarian scan clears the count. `POST /Account/Login` still accepts a librarian card and uses the same lockout, for a posted card; the kiosk does not send people there first.
+- Sign-in is a scan at the kiosk, not a separate form. It succeeds for an active member with `IsLibrarian` set, or for the RFID tag of a book assigned to such a member. Failures are logged without the card number or the tag. After 5 unrecognized scans from the same client address (an `M-` code with no member, or any other code that matches no member and no book), card scans are locked, and each further failure doubles the wait, from 30 seconds up to 15 minutes. Book scans that are not librarian credentials keep working during that wait. A successful librarian scan clears the count. `POST /Account/Login` still accepts a librarian card and uses the same lockout, for a posted card; the kiosk does not send people there first.
 - The admin cookie carries the member id. Every request rechecks that the member is still active and still a librarian, so removing the flag or deactivating the member ends their session.
 - The overview counts members, books, open loans, and overdue loans, and lists recent audit events.
-- Librarians can add a book (title, author, ISBN, copy number, RFID, cover URL) and add a member, optionally as a librarian. Member barcodes must start with `M-`.
+- Librarians can add a book (title, author, ISBN, copy number, RFID, cover URL) and add a member, optionally as a librarian. Member barcodes can be any code without spaces; `M-` is optional.
 - Librarians can deactivate or reactivate a member, and make a member a librarian or remove the flag. Deactivate is the way to retire a card; rows are not deleted, so loan history stays intact. The last active librarian cannot be deactivated or lose the flag.
 - The loans page lists every open loan and can mark one returned when a tag will not scan.
 - ISBN lookup on the add-book form calls `OpenLibraryClient`. Today that client is a stub and the page says to type the title by hand.
@@ -373,10 +373,10 @@ The backup uses the SQLite online backup API so a writer in the middle of a chec
 Add or promote a librarian from the command line. It applies migrations, flags the member (and reactivates them), or creates the member when the card is new and a name is given, then exits:
 
 ```bash
-dotnet run --project DIYLibrary.Web -- --add-librarian M-0001 "Full Name"
+dotnet run --project DIYLibrary.Web -- --add-librarian 0001 "Full Name"
 ```
 
-On the Pi, run it as the service user from the install folder: `cd /opt/diylibrary && sudo -u diylibrary ASPNETCORE_ENVIRONMENT=Production ./DIYLibrary.Web --add-librarian M-0001 "Full Name"`. Old `Library:Admin:Pin` and `PinHash` settings are ignored and can be deleted. Do not commit `appsettings.Production.json`.
+On the Pi, run it as the service user from the install folder: `cd /opt/diylibrary && sudo -u diylibrary ASPNETCORE_ENVIRONMENT=Production ./DIYLibrary.Web --add-librarian 0001 "Full Name"`. Old `Library:Admin:Pin` and `PinHash` settings are ignored and can be deleted. Do not commit `appsettings.Production.json`.
 
 Startup validates the options and will not serve traffic with an unknown RFID mode or a non-positive loan length.
 
@@ -422,7 +422,7 @@ The interaction follows Don Norman's *The Design of Everyday Things*: people mak
 - **Feedback.** Every scan ends in a banner. Success and failure use text, a border, and a different tone (high for success, low for an error). Color is not the only signal: overdue loans say "Overdue".
 - **Signifiers.** The scan field is labeled for a book, a card, or a return. The same field says that a librarian card or assigned book opens librarian tools. When that scan succeeds, a menu named Librarian shows Overview, Books, Members, and Loans. Buttons say **Go**, **Undo**, and **Log out**. Targets are at least 64px, which is a finger on a 7" panel.
 - **Mapping.** The physical order is the screen order: card first, then the book on the reader. The heading changes from "Scan your card" to "Hello, {name}" so the signed-in state is not a hidden mode.
-- **Constraints.** The `M-` prefix, the one-open-loan index, and the "checked out to another member" message stop states the catalog cannot represent. The librarian flag and the LAN check constrain librarian tools. The last librarian cannot be removed.
+- **Constraints.** The rule that a member card never shares a code with a book, the one-open-loan index, and the "checked out to another member" message stop states the catalog cannot represent. The librarian flag and the LAN check constrain librarian tools. The last librarian cannot be removed.
 - **Undo.** One **Undo** reverses the last checkout or the last return. A second undo is not offered, which keeps the conceptual model to a single slip.
 - **Error recovery.** Unknown cards, inactive cards, unknown tags, and books on loan to someone else each have their own sentence and a next step ("ask a librarian"). Librarians can still close a loan from the admin list when the tag fails.
 - **No hidden modes.** There is no scan mode to toggle. The same field takes cards and tags, and that field is also how a librarian signs in. The menu appears only after a scan that belongs to a librarian. The page works, more slowly, with JavaScript disabled: autofocus plus Enter still posts the form. The idle timer needs JavaScript; the server session expires on its own if that script never runs.

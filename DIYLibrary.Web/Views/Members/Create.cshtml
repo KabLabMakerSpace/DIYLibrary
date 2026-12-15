@@ -14,7 +14,8 @@
     </div>
     <div class="mb-3">
         <label class="form-label" asp-for="CardBarcode"></label>
-        <input class="form-control" asp-for="CardBarcode" placeholder="M-1003" autocomplete="off" />
+        <input class="form-control" asp-for="CardBarcode" placeholder="Scan the card" autocomplete="off" />
+        <div class="form-text">Any barcode works. It doesn't need to start with M-.</div>
         <span class="text-danger" asp-validation-for="CardBarcode"></span>
     </div>
     <div class="mb-3">

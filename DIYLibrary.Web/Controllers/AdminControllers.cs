@@ -197,6 +197,14 @@ public sealed class BooksController : Controller
             return View(form);
         }
 
+        var cardClash = await FindMemberCardClashAsync(form, cancellationToken);
+        if (cardClash is not null)
+        {
+            ModelState.AddModelError(cardClash, "A member's card already uses that code. The kiosk would read it as their card.");
+            await LoadLibrariansAsync(cancellationToken);
+            return View(form);
+        }
+
         var librarianError = await ValidateLibrarianAssignmentAsync(form.LibrarianMemberId, form.RfidTagId, cancellationToken);
         if (librarianError is not null)
         {
@@ -306,6 +314,35 @@ public sealed class BooksController : Controller
             : "Choose an active librarian. Scanning the tag signs that person in.";
     }
 
+    /// <summary>
+    /// Returns the field whose code matches a member's card barcode, or null.
+    /// The kiosk checks members first, so such a book could never be scanned.
+    /// </summary>
+    private async Task<string?> FindMemberCardClashAsync(BookForm form, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(form.RfidTagId)
+            && await _members.GetByBarcodeAsync(form.RfidTagId, cancellationToken) is not null)
+        {
+            return nameof(form.RfidTagId);
+        }
+
+        if (string.IsNullOrWhiteSpace(form.Isbn))
+        {
+            return null;
+        }
+
+        var digits = new string(form.Isbn.Where(char.IsAsciiDigit).ToArray());
+        foreach (var candidate in new[] { form.Isbn, digits }.Where(code => !string.IsNullOrWhiteSpace(code)).Distinct())
+        {
+            if (await _members.GetByBarcodeAsync(candidate, cancellationToken) is not null)
+            {
+                return nameof(form.Isbn);
+            }
+        }
+
+        return null;
+    }
+
     private async Task LoadLibrariansAsync(CancellationToken cancellationToken)
     {
         var members = await _members.ListAsync(cancellationToken);
@@ -344,12 +381,14 @@ public sealed class BooksController : Controller
 public sealed class MembersController : Controller
 {
     private readonly IMemberRepository _members;
+    private readonly IBookRepository _books;
     private readonly IEventRepository _events;
     private readonly TimeProvider _time;
 
-    public MembersController(IMemberRepository members, IEventRepository events, TimeProvider time)
+    public MembersController(IMemberRepository members, IBookRepository books, IEventRepository events, TimeProvider time)
     {
         _members = members;
+        _books = books;
         _events = events;
         _time = time;
     }
@@ -372,9 +411,16 @@ public sealed class MembersController : Controller
             return View(form);
         }
 
-        if (!ScanCodes.IsMemberCard(form.CardBarcode))
+        if (!ScanCodes.IsValidMemberCard(form.CardBarcode))
         {
-            ModelState.AddModelError(nameof(form.CardBarcode), "Membership barcodes start with M-.");
+            ModelState.AddModelError(nameof(form.CardBarcode), "A card barcode can't contain spaces.");
+            return View(form);
+        }
+
+        // The kiosk checks members before books, so a card must not share a code with a book.
+        if ((await _books.FindAllByScanCodeAsync(form.CardBarcode, cancellationToken)).Count > 0)
+        {
+            ModelState.AddModelError(nameof(form.CardBarcode), "A book already uses that code as its RFID tag or ISBN. Use a different card barcode.");
             return View(form);
         }
 

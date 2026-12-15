@@ -7,13 +7,32 @@ namespace DIYLibrary.Web.Services;
 
 public static class ScanCodes
 {
+    /// <summary>
+    /// The prefix older membership cards were printed with. It is optional now:
+    /// a card barcode can be any code, and a scan is matched against the Members table.
+    /// A scan that does start with M- is still always treated as a membership card.
+    /// </summary>
     public const string MemberPrefix = "M-";
+
+    public const int MaxMemberCardLength = 64;
 
     public static string Normalize(string? code) => (code ?? "").Trim();
 
-    public static bool IsMemberCard(string code) =>
+    /// <summary>True when the code carries the old M- prefix, so it can only be a membership card.</summary>
+    public static bool HasMemberPrefix(string code) =>
         code.StartsWith(MemberPrefix, StringComparison.OrdinalIgnoreCase)
         && code.Length > MemberPrefix.Length;
+
+    /// <summary>
+    /// A membership card barcode is any code of 1 to 64 characters with no spaces in it.
+    /// The M- prefix is allowed but not required.
+    /// </summary>
+    public static bool IsValidMemberCard(string? code)
+    {
+        var normalized = Normalize(code);
+        return normalized.Length is > 0 and <= MaxMemberCardLength
+            && !normalized.Any(char.IsWhiteSpace);
+    }
 
     public static string NormalizeMemberCard(string code) => Normalize(code).ToUpperInvariant();
 }

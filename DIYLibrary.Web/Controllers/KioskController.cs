@@ -119,7 +119,10 @@ public sealed class KioskController : Controller
 
         RememberScan(normalized);
 
-        if (ScanCodes.IsMemberCard(normalized))
+        // A code with the old M- prefix is always a membership card.
+        // Any other code is a membership card when a member has it, and otherwise a book.
+        if (ScanCodes.HasMemberPrefix(normalized)
+            || await _members.GetByBarcodeAsync(normalized, cancellationToken) is not null)
         {
             return await FinishWithCardAsync(normalized, cancellationToken);
         }
@@ -309,7 +312,10 @@ public sealed class KioskController : Controller
         var matches = await _books.FindAllByScanCodeAsync(code, cancellationToken);
         if (matches.Count == 0)
         {
-            SetFlash("That tag or ISBN is not in the catalog.", "error");
+            // The code matched no member and no book. It may be a mistyped or guessed card,
+            // so it counts toward the same lockout as an unknown M- card.
+            _throttle.RecordFailure(AdminLoginThrottle.KeyFor(HttpContext), _time.GetUtcNow());
+            SetFlash("That card, tag or ISBN is not in the catalog.", "error");
             return RedirectToAction(nameof(Checkout));
         }
 

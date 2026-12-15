@@ -52,7 +52,7 @@ public static class LibrarianSession
 }
 
 /// <summary>
-/// Command line: <c>DIYLibrary.Web --add-librarian M-0001 "Full Name"</c>.
+/// Command line: <c>DIYLibrary.Web --add-librarian 0001 "Full Name"</c>. The card barcode can be any code, with or without M-.
 /// Flags an existing member as a librarian (and reactivates them), or creates the member when the card is new.
 /// </summary>
 public sealed class LibrarianCommand
@@ -76,7 +76,7 @@ public sealed class LibrarianCommand
         }
 
         var card = ScanCodes.Normalize(args[1]);
-        if (!ScanCodes.IsMemberCard(card))
+        if (!ScanCodes.IsValidMemberCard(card))
         {
             return null;
         }
