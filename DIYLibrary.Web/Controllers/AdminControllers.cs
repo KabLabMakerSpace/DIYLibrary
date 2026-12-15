@@ -328,16 +328,8 @@ public sealed class MembersController : Controller
             return View(form);
         }
 
-        if (!ScanCodes.IsValidMemberBadge(form.BadgeBarcode))
+        if (!await ValidateBadgeAsync(form, excludeMemberId: null, cancellationToken))
         {
-            ModelState.AddModelError(nameof(form.BadgeBarcode), $"A {_options.BadgeName.ToLowerInvariant()} barcode can't contain spaces.");
-            return View(form);
-        }
-
-        // The kiosk checks members before books, so a badge must not share a code with a book.
-        if ((await _books.FindAllByScanCodeAsync(form.BadgeBarcode, cancellationToken)).Count > 0)
-        {
-            ModelState.AddModelError(nameof(form.BadgeBarcode), "A book already uses that code as its ISBN. Use a different badge barcode.");
             return View(form);
         }
 
@@ -368,6 +360,111 @@ public sealed class MembersController : Controller
             ModelState.AddModelError(nameof(form.BadgeBarcode), $"That {_options.BadgeName.ToLowerInvariant()} barcode is already registered.");
             return View(form);
         }
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Edit(long id, CancellationToken cancellationToken)
+    {
+        var member = await _members.GetByIdAsync(id, cancellationToken);
+        if (member is null)
+        {
+            return NotFound();
+        }
+
+        ViewData["MemberId"] = member.Id;
+        return View(new MemberForm
+        {
+            Name = member.Name,
+            BadgeBarcode = member.BadgeBarcode,
+            Email = member.Email,
+            Phone = member.Phone,
+            IsLibrarian = member.IsLibrarian
+        });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(long id, MemberForm form, CancellationToken cancellationToken)
+    {
+        var member = await _members.GetByIdAsync(id, cancellationToken);
+        if (member is null)
+        {
+            return NotFound();
+        }
+
+        ViewData["MemberId"] = member.Id;
+        if (!ModelState.IsValid || !await ValidateBadgeAsync(form, excludeMemberId: id, cancellationToken))
+        {
+            return View(form);
+        }
+
+        if (member.IsLibrarian && !form.IsLibrarian && await WouldRemoveLastLibrarianAsync(member, cancellationToken))
+        {
+            ModelState.AddModelError(nameof(form.IsLibrarian), $"{member.Name} is the only active librarian. Make someone else a librarian first.");
+            return View(form);
+        }
+
+        var name = form.Name.Trim();
+        try
+        {
+            var saved = await _members.UpdateAsync(new Member
+            {
+                Id = id,
+                Name = name,
+                BadgeBarcode = form.BadgeBarcode,
+                Email = form.Email,
+                Phone = form.Phone,
+                IsLibrarian = form.IsLibrarian
+            }, cancellationToken);
+            if (!saved)
+            {
+                return NotFound();
+            }
+        }
+        catch (SqliteException ex) when (SqliteErrors.IsConstraint(ex))
+        {
+            ModelState.AddModelError(nameof(form.BadgeBarcode), $"That {_options.BadgeName.ToLowerInvariant()} barcode is already registered.");
+            return View(form);
+        }
+
+        await _events.AddAsync(
+            LibraryEventType.MemberUpdated,
+            id,
+            null,
+            $"Edited {name}.",
+            _time.GetUtcNow(),
+            cancellationToken);
+        TempData["Flash"] = $"Saved {name}.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>
+    /// A badge barcode is any code up to 64 characters with no spaces. It must be unique among members
+    /// (a member's own current barcode does not count as a clash) and must not match a book's ISBN.
+    /// </summary>
+    private async Task<bool> ValidateBadgeAsync(MemberForm form, long? excludeMemberId, CancellationToken cancellationToken)
+    {
+        if (!ScanCodes.IsValidMemberBadge(form.BadgeBarcode))
+        {
+            ModelState.AddModelError(nameof(form.BadgeBarcode), $"A {_options.BadgeName.ToLowerInvariant()} barcode can't contain spaces.");
+            return false;
+        }
+
+        var existing = await _members.GetByBadgeAsync(form.BadgeBarcode, cancellationToken);
+        if (existing is not null && existing.Id != excludeMemberId)
+        {
+            ModelState.AddModelError(nameof(form.BadgeBarcode), $"That {_options.BadgeName.ToLowerInvariant()} barcode is already registered.");
+            return false;
+        }
+
+        // The kiosk checks members before books, so a badge must not share a code with a book.
+        if ((await _books.FindAllByScanCodeAsync(form.BadgeBarcode, cancellationToken)).Count > 0)
+        {
+            ModelState.AddModelError(nameof(form.BadgeBarcode), "A book already uses that code as its ISBN. Use a different badge barcode.");
+            return false;
+        }
+
+        return true;
     }
 
     [HttpPost]
