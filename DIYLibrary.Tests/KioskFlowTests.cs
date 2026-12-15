@@ -32,7 +32,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
         Assert.Equal("no-referrer", response.Headers.GetValues("Referrer-Policy").Single());
         Assert.False(response.Headers.Contains("Strict-Transport-Security"));
         Assert.Contains("Touch To Borrow", home, StringComparison.Ordinal);
-        Assert.Contains("Scan to visit the repository", home, StringComparison.Ordinal);
+        Assert.Contains("KabLabMakerSpace/DIYLibrary", home, StringComparison.Ordinal);
         Assert.Contains("<svg", home, StringComparison.Ordinal);
         Assert.Contains("Start", home, StringComparison.Ordinal);
         Assert.Contains(SampleCatalog.NormanTitle, home, StringComparison.Ordinal);
