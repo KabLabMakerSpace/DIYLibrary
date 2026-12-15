@@ -105,8 +105,8 @@ public sealed class MemberBarcodeTests
 
     private static BooksController Books(TestLibrary library) =>
         new(
-            library.Members,
             library.Books,
+            library.Members,
             new EventRepository(library.Db),
             new OpenLibraryClient(NullLogger<OpenLibraryClient>.Instance),
             Options.Create(new LibraryOptions()),
