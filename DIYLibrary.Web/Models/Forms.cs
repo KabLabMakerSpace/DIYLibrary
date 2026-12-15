@@ -4,10 +4,10 @@ namespace DIYLibrary.Web.Models;
 
 public sealed class LibrarianLoginForm
 {
-    [Required(ErrorMessage = "Scan your librarian membership card.")]
+    [Required(ErrorMessage = "Scan your librarian membership badge.")]
     [StringLength(64)]
-    [Display(Name = "Librarian card")]
-    public string CardBarcode { get; set; } = "";
+    [Display(Name = "Librarian badge")]
+    public string BadgeBarcode { get; set; } = "";
 }
 
 public sealed class MemberForm
@@ -16,10 +16,10 @@ public sealed class MemberForm
     [StringLength(120)]
     public string Name { get; set; } = "";
 
-    [Required(ErrorMessage = "A card barcode is required.")]
+    [Required(ErrorMessage = "A badge barcode is required.")]
     [StringLength(64)]
-    [Display(Name = "Card barcode")]
-    public string CardBarcode { get; set; } = "";
+    [Display(Name = "Badge barcode")]
+    public string BadgeBarcode { get; set; } = "";
 
     [EmailAddress(ErrorMessage = "That email address does not look valid.")]
     [StringLength(200)]
@@ -44,10 +44,6 @@ public sealed class BookForm
     [StringLength(32)]
     public string? Isbn { get; set; }
 
-    [StringLength(64)]
-    [Display(Name = "RFID tag")]
-    public string? RfidTagId { get; set; }
-
     [StringLength(500)]
     [Display(Name = "Cover URL")]
     public string? CoverUrl { get; set; }
@@ -55,9 +51,6 @@ public sealed class BookForm
     [Range(1, 99)]
     [Display(Name = "Copy number")]
     public int CopyNumber { get; set; } = 1;
-
-    [Display(Name = "Librarian credential for")]
-    public long? LibrarianMemberId { get; set; }
 }
 
 public sealed class IsbnImportForm

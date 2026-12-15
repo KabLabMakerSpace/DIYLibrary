@@ -11,42 +11,69 @@ using Microsoft.Extensions.Options;
 
 namespace DIYLibrary.Web.Controllers;
 
-[Authorize]
+[Authorize(Roles = LibraryRoles.Librarian + "," + LibraryRoles.Member)]
 public sealed class DashboardController : Controller
 {
-    private readonly IMemberRepository _members;
-    private readonly IBookRepository _books;
-    private readonly ILoanRepository _loans;
+    private readonly IDashboardService _dashboard;
     private readonly IEventRepository _events;
+    private readonly IHostReboot _reboot;
     private readonly TimeProvider _time;
+    private readonly LibraryOptions _options;
 
     public DashboardController(
-        IMemberRepository members,
-        IBookRepository books,
-        ILoanRepository loans,
+        IDashboardService dashboard,
         IEventRepository events,
-        TimeProvider time)
+        IHostReboot reboot,
+        TimeProvider time,
+        IOptions<LibraryOptions> options)
     {
-        _members = members;
-        _books = books;
-        _loans = loans;
+        _dashboard = dashboard;
         _events = events;
+        _reboot = reboot;
         _time = time;
+        _options = options.Value;
     }
 
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
-        var open = await _loans.ListOpenAsync(cancellationToken);
-        var now = _time.GetUtcNow();
-        var model = new DashboardViewModel
+        var model = await _dashboard.LoadAsync(User, cancellationToken);
+        if (model.IsPersonal)
         {
-            MemberCount = await _members.CountAsync(cancellationToken),
-            BookCount = await _books.CountAsync(cancellationToken),
-            OpenLoanCount = open.Count,
-            OverdueCount = open.Count(loan => loan.IsOverdue(now)),
-            RecentEvents = await _events.ListRecentAsync(12, cancellationToken)
-        };
+            ViewData["IdleLogout"] = true;
+            ViewData["TimeoutSeconds"] = _options.KioskTimeoutSeconds;
+        }
+
         return View(model);
+    }
+
+    [HttpGet]
+    [Authorize(Roles = LibraryRoles.Librarian)]
+    public IActionResult Reboot() => View();
+
+    [HttpPost]
+    [Authorize(Roles = LibraryRoles.Librarian)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Reboot(CancellationToken cancellationToken)
+    {
+        var result = await _reboot.RequestAsync(cancellationToken);
+        if (!result.Started)
+        {
+            ViewData["Message"] = result.Message;
+            return View();
+        }
+
+        var name = User.Identity?.Name;
+        var details = string.IsNullOrWhiteSpace(name)
+            ? "Restarted the Raspberry Pi."
+            : $"{name} restarted the Raspberry Pi.";
+        await _events.AddAsync(
+            LibraryEventType.HostReboot,
+            LibrarianSession.MemberId(User),
+            null,
+            details,
+            _time.GetUtcNow(),
+            cancellationToken);
+        return View("Rebooting");
     }
 }
 
@@ -56,6 +83,7 @@ public sealed class AccountController : Controller
     private readonly IEventRepository _events;
     private readonly AdminLoginThrottle _throttle;
     private readonly TimeProvider _time;
+    private readonly LibraryOptions _options;
     private readonly ILogger<AccountController> _logger;
 
     public AccountController(
@@ -63,12 +91,14 @@ public sealed class AccountController : Controller
         IEventRepository events,
         AdminLoginThrottle throttle,
         TimeProvider time,
+        IOptions<LibraryOptions> options,
         ILogger<AccountController> logger)
     {
         _librarians = librarians;
         _events = events;
         _throttle = throttle;
         _time = time;
+        _options = options.Value;
         _logger = logger;
     }
 
@@ -105,12 +135,12 @@ public sealed class AccountController : Controller
             return View(new LibrarianLoginForm());
         }
 
-        var librarian = await _librarians.FindLibrarianAsync(form.CardBarcode, cancellationToken);
+        var librarian = await _librarians.FindLibrarianAsync(form.BadgeBarcode, cancellationToken);
         if (librarian is null)
         {
             _throttle.RecordFailure(key, now);
             _logger.LogInformation("Librarian sign-in rejected.");
-            ModelState.AddModelError(string.Empty, "That card is not a librarian card. Ask a librarian to set the Librarian flag on your membership.");
+            ModelState.AddModelError(string.Empty, $"That {_options.BadgeName.ToLowerInvariant()} is not a librarian {_options.BadgeName.ToLowerInvariant()}. Ask a librarian to set the Librarian flag on your membership.");
             return View(new LibrarianLoginForm());
         }
 
@@ -137,7 +167,7 @@ public sealed class AccountController : Controller
     }
 }
 
-[Authorize]
+[Authorize(Roles = LibraryRoles.Librarian)]
 public sealed class BooksController : Controller
 {
     private readonly IBookRepository _books;
@@ -168,17 +198,12 @@ public sealed class BooksController : Controller
         ViewData["Flash"] = TempData["Flash"];
         return View(new BookListViewModel
         {
-            Books = await _books.ListAsync(cancellationToken),
-            Members = await _members.ListAsync(cancellationToken)
+            Books = await _books.ListAsync(cancellationToken)
         });
     }
 
     [HttpGet]
-    public async Task<IActionResult> Create(CancellationToken cancellationToken)
-    {
-        await LoadLibrariansAsync(cancellationToken);
-        return View(new BookForm());
-    }
+    public IActionResult Create() => View(new BookForm());
 
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -186,167 +211,58 @@ public sealed class BooksController : Controller
     {
         if (!ModelState.IsValid)
         {
-            await LoadLibrariansAsync(cancellationToken);
             return View(form);
         }
 
         if (!CoverUrlPolicy.IsAcceptableForSave(form.CoverUrl, _options.Covers.AllowedHosts))
         {
             ModelState.AddModelError(nameof(form.CoverUrl), "Use an https cover URL on an allowed host, or leave it blank.");
-            await LoadLibrariansAsync(cancellationToken);
             return View(form);
         }
 
-        var cardClash = await FindMemberCardClashAsync(form, cancellationToken);
-        if (cardClash is not null)
+        var badgeClash = await FindMemberBadgeClashAsync(form.Isbn, cancellationToken);
+        if (badgeClash)
         {
-            ModelState.AddModelError(cardClash, "A member's card already uses that code. The kiosk would read it as their card.");
-            await LoadLibrariansAsync(cancellationToken);
+            ModelState.AddModelError(nameof(form.Isbn), "A member's badge already uses that code. The kiosk would read it as their badge.");
             return View(form);
         }
 
-        var librarianError = await ValidateLibrarianAssignmentAsync(form.LibrarianMemberId, form.RfidTagId, cancellationToken);
-        if (librarianError is not null)
+        var book = await _books.InsertAsync(new Book
         {
-            ModelState.AddModelError(
-                string.IsNullOrWhiteSpace(form.RfidTagId) ? nameof(form.RfidTagId) : nameof(form.LibrarianMemberId),
-                librarianError);
-            await LoadLibrariansAsync(cancellationToken);
-            return View(form);
-        }
-
-        try
-        {
-            var book = await _books.InsertAsync(new Book
-            {
-                Title = form.Title.Trim(),
-                Author = form.Author,
-                Isbn = form.Isbn,
-                RfidTagId = form.RfidTagId,
-                CoverUrl = form.CoverUrl,
-                CopyNumber = form.CopyNumber,
-                Status = BookStatus.Available,
-                AddedAt = _time.GetUtcNow(),
-                LibrarianMemberId = form.LibrarianMemberId
-            }, cancellationToken);
-            await _events.AddAsync(LibraryEventType.BookCreated, null, book.Id, $"Added \"{book.Title}\".", _time.GetUtcNow(), cancellationToken);
-            if (form.LibrarianMemberId is long librarianId)
-            {
-                var librarian = await _members.GetByIdAsync(librarianId, cancellationToken);
-                await _events.AddAsync(
-                    LibraryEventType.LibrarianBookAssigned,
-                    librarianId,
-                    book.Id,
-                    $"Assigned \"{book.Title}\" as a librarian scan for {librarian?.Name ?? "a librarian"}.",
-                    _time.GetUtcNow(),
-                    cancellationToken);
-            }
-            TempData["Flash"] = $"Added {book.Title}.";
-            return RedirectToAction(nameof(Index));
-        }
-        catch (SqliteException ex) when (SqliteErrors.IsConstraint(ex))
-        {
-            ModelState.AddModelError(nameof(form.RfidTagId), "That RFID tag is already assigned to a book.");
-            await LoadLibrariansAsync(cancellationToken);
-            return View(form);
-        }
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> AssignLibrarian(long id, long? librarianMemberId, CancellationToken cancellationToken)
-    {
-        var book = await _books.GetByIdAsync(id, cancellationToken);
-        if (book is null)
-        {
-            return NotFound();
-        }
-
-        if (librarianMemberId is null or 0)
-        {
-            await _books.SetLibrarianMemberAsync(id, null, cancellationToken);
-            await _events.AddAsync(
-                LibraryEventType.LibrarianBookAssigned,
-                null,
-                book.Id,
-                $"Cleared the librarian scan on \"{book.Title}\".",
-                _time.GetUtcNow(),
-                cancellationToken);
-            TempData["Flash"] = $"{book.Title} is a normal catalog copy.";
-            return RedirectToAction(nameof(Index));
-        }
-
-        var member = await _members.GetByIdAsync(librarianMemberId.Value, cancellationToken);
-        var error = await ValidateLibrarianAssignmentAsync(member?.Id, book.RfidTagId, cancellationToken);
-        if (error is not null || member is null)
-        {
-            TempData["Flash"] = error ?? "Choose an active librarian.";
-            return RedirectToAction(nameof(Index));
-        }
-
-        await _books.SetLibrarianMemberAsync(id, member.Id, cancellationToken);
-        await _events.AddAsync(
-            LibraryEventType.LibrarianBookAssigned,
-            member.Id,
-            book.Id,
-            $"Assigned \"{book.Title}\" as a librarian scan for {member.Name}.",
-            _time.GetUtcNow(),
-            cancellationToken);
-        TempData["Flash"] = $"Scanning the tag on {book.Title} now signs in {member.Name}.";
+            Title = form.Title.Trim(),
+            Author = form.Author,
+            Isbn = form.Isbn,
+            CoverUrl = form.CoverUrl,
+            CopyNumber = form.CopyNumber,
+            Status = BookStatus.Available,
+            AddedAt = _time.GetUtcNow()
+        }, cancellationToken);
+        await _events.AddAsync(LibraryEventType.BookCreated, null, book.Id, $"Added \"{book.Title}\".", _time.GetUtcNow(), cancellationToken);
+        TempData["Flash"] = $"Added {book.Title}.";
         return RedirectToAction(nameof(Index));
     }
 
-    private async Task<string?> ValidateLibrarianAssignmentAsync(long? librarianMemberId, string? rfid, CancellationToken cancellationToken)
-    {
-        if (librarianMemberId is null or 0)
-        {
-            return null;
-        }
-
-        if (string.IsNullOrWhiteSpace(rfid))
-        {
-            return "Add an RFID tag before this copy can sign a librarian in. An ISBN is shared, so it cannot.";
-        }
-
-        var member = await _members.GetByIdAsync(librarianMemberId.Value, cancellationToken);
-        return member is { IsActive: true, IsLibrarian: true }
-            ? null
-            : "Choose an active librarian. Scanning the tag signs that person in.";
-    }
-
     /// <summary>
-    /// Returns the field whose code matches a member's card barcode, or null.
+    /// True when the ISBN matches a member's badge barcode.
     /// The kiosk checks members first, so such a book could never be scanned.
     /// </summary>
-    private async Task<string?> FindMemberCardClashAsync(BookForm form, CancellationToken cancellationToken)
+    private async Task<bool> FindMemberBadgeClashAsync(string? isbn, CancellationToken cancellationToken)
     {
-        if (!string.IsNullOrWhiteSpace(form.RfidTagId)
-            && await _members.GetByBarcodeAsync(form.RfidTagId, cancellationToken) is not null)
+        if (string.IsNullOrWhiteSpace(isbn))
         {
-            return nameof(form.RfidTagId);
+            return false;
         }
 
-        if (string.IsNullOrWhiteSpace(form.Isbn))
+        var digits = new string(isbn.Where(char.IsAsciiDigit).ToArray());
+        foreach (var candidate in new[] { isbn, digits }.Where(code => !string.IsNullOrWhiteSpace(code)).Distinct())
         {
-            return null;
-        }
-
-        var digits = new string(form.Isbn.Where(char.IsAsciiDigit).ToArray());
-        foreach (var candidate in new[] { form.Isbn, digits }.Where(code => !string.IsNullOrWhiteSpace(code)).Distinct())
-        {
-            if (await _members.GetByBarcodeAsync(candidate, cancellationToken) is not null)
+            if (await _members.GetByBadgeAsync(candidate, cancellationToken) is not null)
             {
-                return nameof(form.Isbn);
+                return true;
             }
         }
 
-        return null;
-    }
-
-    private async Task LoadLibrariansAsync(CancellationToken cancellationToken)
-    {
-        var members = await _members.ListAsync(cancellationToken);
-        ViewData["Librarians"] = members.Where(member => member.IsActive && member.IsLibrarian).ToList();
+        return false;
     }
 
     [HttpPost]
@@ -366,7 +282,6 @@ public sealed class BooksController : Controller
             return RedirectToAction(nameof(Create));
         }
 
-        await LoadLibrariansAsync(cancellationToken);
         return View("Create", new BookForm
         {
             Title = imported.Title,
@@ -377,20 +292,22 @@ public sealed class BooksController : Controller
     }
 }
 
-[Authorize]
+[Authorize(Roles = LibraryRoles.Librarian)]
 public sealed class MembersController : Controller
 {
     private readonly IMemberRepository _members;
     private readonly IBookRepository _books;
     private readonly IEventRepository _events;
     private readonly TimeProvider _time;
+    private readonly LibraryOptions _options;
 
-    public MembersController(IMemberRepository members, IBookRepository books, IEventRepository events, TimeProvider time)
+    public MembersController(IMemberRepository members, IBookRepository books, IEventRepository events, TimeProvider time, IOptions<LibraryOptions> options)
     {
         _members = members;
         _books = books;
         _events = events;
         _time = time;
+        _options = options.Value;
     }
 
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
@@ -411,16 +328,16 @@ public sealed class MembersController : Controller
             return View(form);
         }
 
-        if (!ScanCodes.IsValidMemberCard(form.CardBarcode))
+        if (!ScanCodes.IsValidMemberBadge(form.BadgeBarcode))
         {
-            ModelState.AddModelError(nameof(form.CardBarcode), "A card barcode can't contain spaces.");
+            ModelState.AddModelError(nameof(form.BadgeBarcode), $"A {_options.BadgeName.ToLowerInvariant()} barcode can't contain spaces.");
             return View(form);
         }
 
-        // The kiosk checks members before books, so a card must not share a code with a book.
-        if ((await _books.FindAllByScanCodeAsync(form.CardBarcode, cancellationToken)).Count > 0)
+        // The kiosk checks members before books, so a badge must not share a code with a book.
+        if ((await _books.FindAllByScanCodeAsync(form.BadgeBarcode, cancellationToken)).Count > 0)
         {
-            ModelState.AddModelError(nameof(form.CardBarcode), "A book already uses that code as its RFID tag or ISBN. Use a different card barcode.");
+            ModelState.AddModelError(nameof(form.BadgeBarcode), "A book already uses that code as its ISBN. Use a different badge barcode.");
             return View(form);
         }
 
@@ -429,7 +346,7 @@ public sealed class MembersController : Controller
             var member = await _members.InsertAsync(new Member
             {
                 Name = form.Name.Trim(),
-                CardBarcode = form.CardBarcode,
+                BadgeBarcode = form.BadgeBarcode,
                 Email = form.Email,
                 Phone = form.Phone,
                 IsActive = true,
@@ -448,7 +365,7 @@ public sealed class MembersController : Controller
         }
         catch (SqliteException ex) when (SqliteErrors.IsConstraint(ex))
         {
-            ModelState.AddModelError(nameof(form.CardBarcode), "That card barcode is already registered.");
+            ModelState.AddModelError(nameof(form.BadgeBarcode), $"That {_options.BadgeName.ToLowerInvariant()} barcode is already registered.");
             return View(form);
         }
     }
@@ -506,7 +423,7 @@ public sealed class MembersController : Controller
             _time.GetUtcNow(),
             cancellationToken);
         TempData["Flash"] = librarian
-            ? $"{member.Name} is now a librarian and can open this area by scanning their card or an assigned book."
+            ? $"{member.Name} is now a librarian and can open this area by scanning their badge."
             : $"{member.Name} is no longer a librarian.";
         return RedirectToAction(nameof(Index));
     }
@@ -516,7 +433,7 @@ public sealed class MembersController : Controller
         && await _members.CountActiveLibrariansAsync(cancellationToken) <= 1;
 }
 
-[Authorize]
+[Authorize(Roles = LibraryRoles.Librarian)]
 public sealed class LoansController : Controller
 {
     private readonly ILoanRepository _loans;

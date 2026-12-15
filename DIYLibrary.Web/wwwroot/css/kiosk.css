@@ -13,18 +13,22 @@ body.kiosk {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  padding-right: 20px;
 }
 
 .kiosk-stage {
   min-height: 0;
+  /* A flex item's default min-width is the width of its content. The cover
+     row is wider than the screen, so without this the row grows the page
+     and then gets clipped instead of scrolling. */
+  min-width: 0;
   overflow: hidden;
 }
 
-.kiosk-main {
+ .kiosk-main {
   flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
+  min-width: 0;
+  overflow: hidden;
   padding-bottom: 1rem;
 }
 
@@ -44,6 +48,17 @@ body.kiosk {
 .kiosk-dock .form-control,
 .kiosk-dock .btn {
   min-height: 84px;
+}
+
+/* touch-action is not inherited. Controls opt out of double-tap zoom, which
+   is the old 300ms tap delay on a touch panel. The cover row sets its own. */
+.kiosk button,
+.kiosk a,
+.kiosk input,
+.kiosk select,
+.kiosk textarea,
+.kiosk label {
+  touch-action: manipulation;
 }
 
 .loan-row {
@@ -66,12 +81,31 @@ body.kiosk {
 .cover-grid {
   display: flex;
   gap: 1.25rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
-  scroll-behavior: smooth;
-  scroll-snap-type: x mandatory;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: auto;
   scrollbar-width: none;
+  /* pan-x is the no-JavaScript path. scan.js adds is-ready and then owns the
+     gesture, because a Pi touchscreen is often delivered as mouse moves and
+     will not drag an overflow box on its own. */
   touch-action: pan-x;
-  padding: 0.25rem;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  padding: 0.25rem 0.25rem 0.75rem;
+}
+
+.cover-grid.is-ready {
+  touch-action: none;
+}
+
+.cover-grid.is-dragging {
+  cursor: grabbing;
 }
 
 .cover-grid::-webkit-scrollbar {
@@ -80,7 +114,12 @@ body.kiosk {
 
 .gallery-card {
   flex: 0 0 14rem;
-  scroll-snap-align: start;
+}
+
+.cover-grid img,
+.cover-grid svg {
+  -webkit-user-drag: none;
+  user-select: none;
 }
 
 .cover-grid img {
@@ -90,6 +129,7 @@ body.kiosk {
   border-radius: 16px;
   border: 3px solid #fff;
   background: #fff;
+  pointer-events: none;
 }
 
 .confirm-cover {

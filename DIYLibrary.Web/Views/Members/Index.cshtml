@@ -1,5 +1,8 @@
 @model IReadOnlyList<Member>
 @{
+    var badgeName = Configuration["Library:BadgeName"] ?? "Badge";
+}
+@{
     ViewData["Title"] = "Members";
 }
 
@@ -16,7 +19,7 @@
         <thead>
             <tr>
                 <th>Name</th>
-                <th>Card</th>
+                <th>@badgeName</th>
                 <th>Email</th>
                 <th>Status</th>
                 <th>Librarian</th>
@@ -28,7 +31,7 @@
             {
                 <tr>
                     <td>@member.Name</td>
-                    <td><code>@member.CardBarcode</code></td>
+                    <td><code>@member.BadgeBarcode</code></td>
                     <td>@member.Email</td>
                     <td>@(member.IsActive ? "Active" : "Inactive")</td>
                     <td>
@@ -38,7 +41,7 @@
                             <input type="hidden" name="librarian" value="@(member.IsLibrarian ? "false" : "true")" />
                             @if (member.IsLibrarian)
                             {
-                                <span class="badge text-bg-warning"><i class="bi bi-person-badge-fill" aria-hidden="true"></i> Librarian</span>
+                                <span class="badge text-bg-warning">@Html.Raw(UiIcons.PersonBadge()) Librarian</span>
                             }
                             <button class="btn @(member.IsLibrarian ? "btn-outline-secondary" : "btn-outline-primary") rounded-3 fw-bold" type="submit">@(member.IsLibrarian ? "Remove librarian" : "Make librarian")</button>
                         </form>

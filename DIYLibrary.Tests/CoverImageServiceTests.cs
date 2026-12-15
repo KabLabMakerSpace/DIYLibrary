@@ -22,7 +22,7 @@ public sealed class CoverImageServiceTests
         {
             Id = 4,
             Title = "Offline",
-            CoverUrl = "https://covers.openlibrary.org/missing.jpg"
+            CoverUrl = "https://books.google.com/missing.jpg"
         };
 
         var bytes = await covers.TryGetAsync(book);
@@ -31,6 +31,148 @@ public sealed class CoverImageServiceTests
         Assert.Equal(1, handler.Calls);
         var again = await covers.TryGetAsync(book);
         Assert.Null(again);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task Google_books_cover_redirects_to_googleusercontent_are_followed()
+    {
+        using var root = new TempContentRoot();
+        var jpeg = Jpeg();
+        var image = "https://books.googleusercontent.com/books/content/book.jpg";
+        var handler = new ScriptedHandler(uri =>
+        {
+            var url = uri.AbsoluteUri;
+            if (url.Contains("books.google.com/books/content?id=abc", StringComparison.Ordinal))
+            {
+                return Redirect("https://books.googleusercontent.com/books/content/redirect");
+            }
+
+            if (url.StartsWith("https://books.googleusercontent.com/books/content/redirect", StringComparison.Ordinal))
+            {
+                return Redirect(image);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(jpeg)
+            };
+        });
+        var covers = Create(root, handler, new StaticLookup(PublicAddress));
+        var book = new Book
+        {
+            Id = 11,
+            Title = "Redirected",
+            CoverUrl = "https://books.google.com/books/content?id=abc&printsec=frontcover&img=1&zoom=2"
+        };
+
+        var bytes = await covers.TryGetAsync(book);
+
+        Assert.Equal(jpeg, bytes);
+        Assert.Equal(
+            [
+                "https://books.google.com/books/content?id=abc&printsec=frontcover&img=1&zoom=2",
+                "https://books.googleusercontent.com/books/content/redirect",
+                image
+            ],
+            handler.Urls);
+    }
+
+    [Fact]
+    public async Task Cover_redirects_to_other_hosts_or_private_addresses_are_not_fetched()
+    {
+        using var root = new TempContentRoot();
+        var handler = new ScriptedHandler(uri =>
+        {
+            var url = uri.AbsoluteUri;
+            if (url.Contains("/evil", StringComparison.Ordinal))
+            {
+                return Redirect("https://evil.example/a.jpg");
+            }
+
+            if (url.Contains("/private", StringComparison.Ordinal))
+            {
+                return Redirect("https://ia800603.us.archive.org/secret.jpg");
+            }
+
+            if (url.Contains("/http", StringComparison.Ordinal))
+            {
+                return Redirect("http://archive.org/a.jpg");
+            }
+
+            return Redirect("https://archive.org.evil.com/a.jpg");
+        });
+        var lookup = new MappedLookup(new Dictionary<string, IPAddress[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ia800603.us.archive.org"] = [IPAddress.Loopback]
+        });
+        var covers = Create(root, handler, lookup);
+
+        await covers.TryGetAsync(new Book { Id = 1, Title = "Evil", CoverUrl = "https://books.google.com/evil" });
+        await covers.TryGetAsync(new Book { Id = 2, Title = "Private", CoverUrl = "https://books.google.com/private" });
+        await covers.TryGetAsync(new Book { Id = 3, Title = "Plain", CoverUrl = "https://books.google.com/http" });
+        await covers.TryGetAsync(new Book { Id = 4, Title = "Lookalike", CoverUrl = "https://books.google.com/lookalike" });
+
+        Assert.Equal(4, handler.Urls.Count);
+        Assert.DoesNotContain(handler.Urls, url => url.Contains("evil.example", StringComparison.Ordinal));
+        Assert.DoesNotContain(handler.Urls, url => url.Contains("ia800603", StringComparison.Ordinal));
+        Assert.DoesNotContain(handler.Urls, url => url.StartsWith("http://", StringComparison.Ordinal));
+        Assert.DoesNotContain(handler.Urls, url => url.Contains("archive.org.evil.com", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("https://books.googleusercontent.com/books/content/book.jpg", true)]
+    [InlineData("https://lh3.googleusercontent.com/a.jpg", true)]
+    [InlineData("https://books.google.com/books/content?id=abc", true)]
+    [InlineData("https://archive.org/download/covers/book.jpg", false)]
+    [InlineData("https://evil.example/a.jpg", false)]
+    [InlineData("https://archive.org.evil.com/a.jpg", false)]
+    [InlineData("http://books.google.com/a.jpg", false)]
+    [InlineData("https://user@books.google.com/a.jpg", false)]
+    public void Fetch_allows_google_image_cdn_only_as_a_redirect_hop(string url, bool expected)
+    {
+        Assert.Equal(expected, CoverUrlPolicy.IsAllowedFetch(url, ["books.google.com"], allowImageCdnHosts: true));
+        if (!url.Contains("books.google.com/", StringComparison.Ordinal) || url.Contains("user@", StringComparison.Ordinal) || url.StartsWith("http://", StringComparison.Ordinal))
+        {
+            Assert.False(CoverUrlPolicy.IsAllowedHttps(url, ["books.google.com"]));
+        }
+    }
+
+    [Fact]
+    public async Task A_short_banner_is_not_cached_as_a_cover()
+    {
+        using var root = new TempContentRoot();
+        var png = new byte[64];
+        png[0] = 0x89;
+        png[1] = 0x50;
+        png[2] = 0x4E;
+        png[3] = 0x47;
+        png[16] = 0;
+        png[17] = 0;
+        png[18] = 1;
+        png[19] = 0x2C;
+        png[20] = 0;
+        png[21] = 0;
+        png[22] = 0;
+        png[23] = 48;
+        var handler = new StaticHandler(png);
+        var covers = Create(root, handler, new StaticLookup(PublicAddress));
+
+        var first = await covers.TryGetAsync(new Book
+        {
+            Id = 8,
+            Title = "Banner",
+            CoverUrl = "https://books.google.com/banner.png"
+        });
+        var second = await covers.TryGetAsync(new Book
+        {
+            Id = 8,
+            Title = "Banner",
+            CoverUrl = "https://books.google.com/banner.png"
+        });
+
+        Assert.Null(first);
+        Assert.Null(second);
         Assert.Equal(1, handler.Calls);
     }
 
@@ -60,7 +202,7 @@ public sealed class CoverImageServiceTests
 
         await covers.TryGetAsync(new Book { Id = 1, Title = "Other host", CoverUrl = "https://covers.example/missing.jpg" });
         await covers.TryGetAsync(new Book { Id = 2, Title = "Plain http", CoverUrl = "http://covers.openlibrary.org/a.jpg" });
-        await covers.TryGetAsync(new Book { Id = 3, Title = "Loopback", CoverUrl = "https://covers.openlibrary.org/a.jpg" });
+        await covers.TryGetAsync(new Book { Id = 3, Title = "Loopback", CoverUrl = "https://books.google.com/a.jpg" });
 
         Assert.Equal(0, handler.Calls);
     }
@@ -108,13 +250,20 @@ public sealed class CoverImageServiceTests
             TimeProvider.System,
             NullLogger<CoverImageService>.Instance,
             Options.Create(new LibraryOptions()),
-            lookup);
+            lookup,
+            new NullGoogleBooks());
     }
 
     private static byte[] Jpeg()
     {
         var jpeg = new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 };
         return jpeg.Concat(Enumerable.Repeat((byte)1, 64)).ToArray();
+    }
+
+    private sealed class NullGoogleBooks : IGoogleBooksCoverLookup
+    {
+        public Task<string?> FindCoverUrlAsync(string isbn, CancellationToken cancellationToken = default) =>
+            Task.FromResult<string?>(null);
     }
 
     private sealed class ThrowingHandler : HttpMessageHandler
@@ -128,7 +277,27 @@ public sealed class CoverImageServiceTests
         }
     }
 
-    private sealed class StaticHandler : HttpMessageHandler
+    private static HttpResponseMessage Redirect(string location) =>
+            new(HttpStatusCode.Found)
+            {
+                Headers = { Location = new Uri(location) }
+            };
+
+        private sealed class ScriptedHandler : HttpMessageHandler
+        {
+            private readonly Func<Uri, HttpResponseMessage> _next;
+            public List<string> Urls { get; } = [];
+
+            public ScriptedHandler(Func<Uri, HttpResponseMessage> next) => _next = next;
+
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                Urls.Add(request.RequestUri!.AbsoluteUri);
+                return Task.FromResult(_next(request.RequestUri!));
+            }
+        }
+
+        private sealed class StaticHandler : HttpMessageHandler
     {
         private readonly byte[] _bytes;
         public int Calls { get; private set; }
@@ -145,7 +314,24 @@ public sealed class CoverImageServiceTests
         }
     }
 
-    private sealed class StaticLookup : IHostAddressLookup
+    private sealed class MappedLookup : IHostAddressLookup
+        {
+            private readonly Dictionary<string, IPAddress[]> _hosts;
+
+            public MappedLookup(Dictionary<string, IPAddress[]> hosts) => _hosts = hosts;
+
+            public Task<IReadOnlyList<IPAddress>> LookupAsync(string host, CancellationToken cancellationToken)
+            {
+                if (_hosts.TryGetValue(host, out var addresses))
+                {
+                    return Task.FromResult<IReadOnlyList<IPAddress>>(addresses);
+                }
+
+                return Task.FromResult<IReadOnlyList<IPAddress>>([IPAddress.Parse("1.1.1.1")]);
+            }
+        }
+
+        private sealed class StaticLookup : IHostAddressLookup
     {
         private readonly IPAddress[] _addresses;
 

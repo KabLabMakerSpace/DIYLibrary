@@ -1,0 +1,14 @@
+// The librarian menu restarts this Pi with `systemctl reboot`.
+// That command is not setuid, so it still works with NoNewPrivileges=true.
+// It does not grant any other privilege to the diylibrary user.
+polkit.addRule(function(action, subject) {
+	if (subject.user !== "diylibrary") {
+		return;
+	}
+
+	if (action.id === "org.freedesktop.login1.reboot" ||
+		action.id === "org.freedesktop.login1.reboot-multiple-sessions" ||
+		action.id === "org.freedesktop.login1.reboot-ignore-inhibit") {
+		return polkit.Result.YES;
+	}
+});

@@ -1,0 +1,7 @@
+{
+  "RestoreOnStartup": 5,
+  "HideCrashRestoreBubble": true,
+  "PasswordManagerEnabled": false,
+  "TranslateEnabled": false,
+  "MetricsReportingEnabled": false
+}

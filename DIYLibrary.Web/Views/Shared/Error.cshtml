@@ -4,7 +4,7 @@
 }
 
 <div class="kiosk-main text-center">
-    <i class="bi bi-exclamation-triangle text-warning kiosk-icon" aria-hidden="true"></i>
+    @Html.Raw(UiIcons.WarningTriangle())
     <h1 class="display-4 fw-bold my-4">Something went wrong</h1>
     <p class="fs-4">The kiosk hit an unexpected error. Your card and books are unchanged if the scan did not finish.</p>
     @if (Model.ShowRequestId)

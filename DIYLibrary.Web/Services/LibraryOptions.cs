@@ -1,12 +1,5 @@
 namespace DIYLibrary.Web.Services;
 
-public enum RfidMode
-{
-    Keyboard,
-    Mfrc522,
-    Pn532
-}
-
 public sealed class LibraryOptions
 {
     public const string SectionName = "Library";
@@ -14,9 +7,7 @@ public sealed class LibraryOptions
     public string DatabasePath { get; set; } = "data/library.db";
     public int LoanDays { get; set; } = 14;
     public int KioskTimeoutSeconds { get; set; } = 30;
-
-    /// <summary>Keyboard, Mfrc522, or Pn532.</summary>
-    public string RfidMode { get; set; } = "Keyboard";
+    public string BadgeName { get; set; } = "Badge";
 
     public SmtpOptions Smtp { get; set; } = new();
     public BackupOptions Backup { get; set; } = new();
@@ -48,7 +39,13 @@ public sealed class ScheduleOptions
 
 public sealed class CoverOptions
 {
-    public string[] AllowedHosts { get; set; } = ["covers.openlibrary.org"];
+    public string[] AllowedHosts { get; set; } = ["books.google.com"];
+
+    /// <summary>
+    /// Optional. Anonymous Google Books API calls are often rejected, so a key
+    /// makes the volume lookup reliable. The public book page is the fallback.
+    /// </summary>
+    public string GoogleBooksApiKey { get; set; } = "";
 }
 
 public sealed class AdminOptions
@@ -73,11 +70,6 @@ public static class LibraryOptionsValidator
         if (options.KioskTimeoutSeconds < 5)
         {
             throw new InvalidOperationException("Library:KioskTimeoutSeconds must be at least 5.");
-        }
-
-        if (!Enum.TryParse<RfidMode>(options.RfidMode, ignoreCase: true, out _))
-        {
-            throw new InvalidOperationException("Library:RfidMode must be Keyboard, Mfrc522, or Pn532.");
         }
 
         if (options.Backup.HourLocal is < 0 or > 23 || options.Reminder.HourLocal is < 0 or > 23)
