@@ -2,7 +2,7 @@
 
 A self-service book lending kiosk for the KabLab MakerSpace, built on a Raspberry Pi 5 with a touchscreen. Members scan their barcode membership card, set an RFID-tagged book on the reader, and tap to borrow or return — no staff needed.
 
-The design is written up in [docs/DESIGN.md](docs/DESIGN.md).
+The design is written up in [docs/DESIGN.md](docs/DESIGN.md). Hooking up the Mini E2100 scanner's 12-pin FPC cable is in [docs/E2100-FPC.md](docs/E2100-FPC.md). ArduShop's product details for that module are in [docs/E2100-ARDUSHOP-REFERENCE.md](docs/E2100-ARDUSHOP-REFERENCE.md). The engine manual, including the USB and TTL-UART setup barcodes, is [docs/E2100-USER-MANUAL-V1.1.1.pdf](docs/E2100-USER-MANUAL-V1.1.1.pdf).
 
 ## Features
 
@@ -21,7 +21,7 @@ The design is written up in [docs/DESIGN.md](docs/DESIGN.md).
 |---|---|
 | Raspberry Pi 5 (4 GB or more) | 64-bit Raspberry Pi OS |
 | Raspberry Pi Touch Display 2 (7") | Plus a case or kiosk stand |
-| USB barcode scanner (1D/2D) | Keyboard-emulation (HID) mode; reads member cards and book ISBNs |
+| USB barcode scanner (1D/2D) | Keyboard-emulation (HID) mode; reads member cards and book ISBNs. Mini E2100 12-pin FPC hookup: [docs/E2100-FPC.md](docs/E2100-FPC.md). ArduShop product details: [docs/E2100-ARDUSHOP-REFERENCE.md](docs/E2100-ARDUSHOP-REFERENCE.md). User manual: [docs/E2100-USER-MANUAL-V1.1.1.pdf](docs/E2100-USER-MANUAL-V1.1.1.pdf) |
 | HF RFID reader, 13.56 MHz | Preferred: USB keyboard-emulation reader. Alternative: RC522 or PN532 on SPI/I²C |
 | RFID book tags | ISO 15693 (ICODE SLIX) or NTAG213 stickers, placed inside the back cover |
 | microSD 64 GB+ or NVMe drive | NVMe recommended for durability |
