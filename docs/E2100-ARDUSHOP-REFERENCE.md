@@ -1,6 +1,6 @@
 # ArduShop E2100 product details
 
-This page records the product description, specifications, pinout, and wiring examples from ArduShop's listing for the Mini E2100 scan engine. How to seat the 12-pin cable on the DIYLibrary kiosk, and which supply voltage to use, is in [E2100-FPC.md](E2100-FPC.md).
+This page records the product description, specifications, pinout, and wiring examples from ArduShop's listing for the Mini E2100 scan engine. How to seat the 12-pin cable on the DIYLibrary kiosk, and which supply voltage to use, is in [E2100-FPC.md](E2100-FPC.md). Setup barcodes, including USB and TTL-UART mode, are in the [E2100 Barcode Reading Engine User Manual V1.1.1](E2100-USER-MANUAL-V1.1.1.pdf).
 
 ArduShop lists the supply as 5 V. The numbers below are that listing. The OEM engine specification is 3.3 V DC; the caution is in [E2100-FPC.md](E2100-FPC.md#power).
 
