@@ -44,6 +44,8 @@ Development boards have a serial (UART) port that can be used to communicate wit
 
 Pin 2 is listed here as 5 V DC because that is what the ArduShop table says. Power guidance for this kiosk is in [E2100-FPC.md](E2100-FPC.md#power).
 
+Pin 9 in the examples below goes to a passive buzzer module's I/O pin. Why that has to be a passive module, and how to build the same beep from a bare buzzer, is in [E2100-BEEP-CIRCUIT.md](E2100-BEEP-CIRCUIT.md).
+
 ## Connection example 1: USB-TTL converter
 
 Parts:
