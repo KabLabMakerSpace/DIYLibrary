@@ -1,40 +1,31 @@
 @model KioskViewModel
 @{
+    var badgeName = Configuration["Library:BadgeName"] ?? "Badge";
+    var badgeNameLower = badgeName.ToLowerInvariant();
     var signedIn = Model.Member is not null;
     var hasBag = Model.Bag.Count > 0;
     var prompt = hasBag
-        ? "Scan your membership card to check out"
+        ? $"Scan your membership {badgeNameLower} to check out"
         : signedIn
             ? "Scan a book to return it"
             : "Scan a book";
-    var placeholder = hasBag ? "Member card, or another book" : "Book tag or ISBN";
+    var placeholder = hasBag ? $"Member {badgeNameLower}, or another book" : "Book barcode";
 }
 
 <div class="kiosk-main">
-    <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
-        <div class="fw-bolder h1">@Configuration["BrandName"]</div>
-        @if (signedIn)
-        {
-            <form method="post" asp-action="Logout">
-                @Html.AntiForgeryToken()
-                <button type="submit" class="btn btn-danger rounded-3 fw-bold fs-4 px-4">Log out</button>
-            </form>
-        }
-    </div>
-
     @if (!signedIn && !hasBag)
     {
         <div class="text-center d-flex flex-column align-items-center justify-content-center py-3">
-            <i class="bi bi-upc-scan text-success kiosk-icon" aria-hidden="true"></i>
+            @Html.Raw(UiIcons.UpcScan())
             <h1 class="display-3 fw-bold m-4">Scan a book</h1>
             <p class="fs-4 mb-2">Each book goes into your book bag.</p>
-            <p class="fs-5">When you are done, scan your membership card to check them out.</p>
+            <p class="fs-5">When you are done, scan your membership @badgeNameLower to check them out.</p>
         </div>
     }
     else if (hasBag)
     {
-        <h1 class="display-4 fw-bold mb-3">Scan your card</h1>
-        <p class="fs-4">Your book bag is ready. Scan your membership card to borrow these books.</p>
+        <h1 class="display-4 fw-bold mb-3">Scan your @badgeNameLower</h1>
+        <p class="fs-4">Your book bag is ready. Scan your membership @badgeNameLower to borrow these books.</p>
     }
     else
     {
@@ -54,7 +45,7 @@
                         <div class="d-flex gap-3 align-items-center mb-3">
                             @if (CoverUrls.IsHttps(line.CoverUrl))
                             {
-                                <img class="confirm-cover rounded" src="@line.CoverUrl" alt="" />
+                                <img class="confirm-cover rounded" src="@(line.BookId > 0 ? Url.Action("Cover", "Kiosk", new { id = line.BookId }) : line.CoverUrl)" alt="" width="72" height="108" decoding="async" />
                             }
                             <div>
                                 <p class="fs-3 fw-bold mb-0">@line.Title</p>
@@ -73,7 +64,7 @@
                 <div class="d-flex gap-3 align-items-center text-dark mb-3">
                     @if (CoverUrls.IsHttps(Model.ConfirmCover))
                     {
-                        <img class="confirm-cover rounded" src="@Model.ConfirmCover" alt="" />
+                        <img class="confirm-cover rounded" src="@(Model.ConfirmBookId is long coverId and > 0 ? Url.Action("Cover", "Kiosk", new { id = coverId }) : Model.ConfirmCover)" alt="" width="72" height="108" decoding="async" />
                     }
                     <div>
                         <p class="fs-3 fw-bold mb-0">@Model.ConfirmTitle</p>
@@ -168,11 +159,15 @@
     </div>
     @if (User.Identity?.IsAuthenticated != true)
     {
-        <p class="fs-5 mt-2 mb-0">Librarians: scan your card or an assigned book.</p>
+        <p class="fs-5 mt-2 mb-0">Librarians: scan your @badgeNameLower.</p>
     }
     @if (Model.PromptForLibrarian)
     {
-        <p class="fs-3 fw-bold mt-2 mb-0">Scan your librarian card or assigned book to continue.</p>
+        <p class="fs-3 fw-bold mt-2 mb-0">Scan your librarian @badgeNameLower to continue.</p>
+    }
+    @if (Model.PromptForMemberHome)
+    {
+        <p class="fs-3 fw-bold mt-2 mb-0">Scan your membership @badgeNameLower to open your loans.</p>
     }
 </form>
 

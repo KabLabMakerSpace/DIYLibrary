@@ -11,11 +11,11 @@ public static class ScanCodes
 
     public static string Normalize(string? code) => (code ?? "").Trim();
 
-    public static bool IsMemberCard(string code) =>
+    public static bool IsMemberBadge(string code) =>
         code.StartsWith(MemberPrefix, StringComparison.OrdinalIgnoreCase)
         && code.Length > MemberPrefix.Length;
 
-    public static string NormalizeMemberCard(string code) => Normalize(code).ToUpperInvariant();
+    public static string NormalizeMemberBadge(string code) => Normalize(code).ToUpperInvariant();
 }
 
 public static class LibraryClock
@@ -74,7 +74,12 @@ public sealed class DnsHostAddressLookup : IHostAddressLookup
 
 public static class CoverUrlPolicy
 {
-    public static bool IsAllowedHttps(string? url, IEnumerable<string>? allowedHosts)
+    public static bool IsAllowedHttps(string? url, IEnumerable<string>? allowedHosts) =>
+        IsAllowedFetch(url, allowedHosts, allowImageCdnHosts: false);
+
+    // A saved cover URL must be on the allow list. Google Books image responses may
+    // redirect to books.googleusercontent.com. Those hops are not saved cover URLs.
+    public static bool IsAllowedFetch(string? url, IEnumerable<string>? allowedHosts, bool allowImageCdnHosts)
     {
         if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri))
         {
@@ -88,22 +93,31 @@ public static class CoverUrlPolicy
             return false;
         }
 
-        var allowed = false;
-        foreach (var host in allowedHosts ?? [])
-        {
-            if (string.Equals(host.Trim(), uri.IdnHost, StringComparison.OrdinalIgnoreCase))
-            {
-                allowed = true;
-                break;
-            }
-        }
-
+        var allowed = HostIsListed(uri.IdnHost, allowedHosts)
+            || (allowImageCdnHosts && IsGoogleImageCdnHost(uri.IdnHost));
         if (!allowed)
         {
             return false;
         }
 
         return !IPAddress.TryParse(uri.IdnHost, out var literal) || !LanAddresses.IsBlockedTarget(literal);
+    }
+
+    private static bool IsGoogleImageCdnHost(string host) =>
+        string.Equals(host, "googleusercontent.com", StringComparison.OrdinalIgnoreCase)
+        || host.EndsWith(".googleusercontent.com", StringComparison.OrdinalIgnoreCase);
+
+    private static bool HostIsListed(string host, IEnumerable<string>? allowedHosts)
+    {
+        foreach (var allowed in allowedHosts ?? [])
+        {
+            if (string.Equals(allowed.Trim(), host, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static bool IsAcceptableForSave(string? coverUrl, IEnumerable<string>? allowedHosts) =>

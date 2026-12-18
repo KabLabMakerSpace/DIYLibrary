@@ -431,3 +431,7 @@ appsettings.Production.json
 *.db
 *.db-wal
 *.db-shm
+
+# Raspberry Pi deploy key. install.sh creates this on the device.
+deploy_key
+deploy_key.pub

@@ -37,7 +37,7 @@ public sealed class CatalogAuthTests : IAsyncDisposable
 
         var response = await client.PostAsync("/Loans/Toggle", new FormUrlEncodedContent(new Dictionary<string, string>
         {
-            ["code"] = SampleCatalog.NormanRfid
+            ["code"] = SampleCatalog.NormanIsbn
         }));
         var body = await response.Content.ReadAsStringAsync();
 
@@ -62,7 +62,8 @@ public sealed class CatalogAuthTests : IAsyncDisposable
         var lookup = await client.GetStringAsync("/api/books/lookup?code=9780465050659");
 
         Assert.Contains(SampleCatalog.NormanTitle, lookup, StringComparison.Ordinal);
-        Assert.Contains(SampleCatalog.NormanRfid, lookup, StringComparison.Ordinal);
+        Assert.Contains(SampleCatalog.NormanIsbn, lookup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rfid", lookup, StringComparison.OrdinalIgnoreCase);
     }
 
     public async ValueTask DisposeAsync()

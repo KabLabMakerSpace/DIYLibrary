@@ -65,7 +65,7 @@ public sealed class LoanService : ILoanService
         var member = await _members.GetByIdAsync(memberId, cancellationToken);
         if (member is null)
         {
-            return LoanResult.Fail("Scan your membership card first.");
+            return LoanResult.Fail($"Scan your membership {_options.BadgeName.ToLowerInvariant()} first.");
         }
 
         if (!member.IsActive)
@@ -76,8 +76,8 @@ public sealed class LoanService : ILoanService
         var matches = await _books.FindAllByScanCodeAsync(normalized, cancellationToken);
         if (matches.Count == 0)
         {
-            await _events.AddAsync(LibraryEventType.ScanRejected, member.Id, null, "Unknown tag or ISBN.", _time.GetUtcNow(), cancellationToken);
-            return LoanResult.Fail("That tag or ISBN is not in the catalog.");
+            await _events.AddAsync(LibraryEventType.ScanRejected, member.Id, null, "Unknown barcode.", _time.GetUtcNow(), cancellationToken);
+            return LoanResult.Fail("That barcode is not in the catalog.");
         }
 
         var mine = await _loans.ListOpenByMemberAsync(member.Id, cancellationToken);
@@ -118,7 +118,7 @@ public sealed class LoanService : ILoanService
         var member = await _members.GetByIdAsync(memberId, cancellationToken);
         if (member is null)
         {
-            return BagCheckoutResult.Fail("Scan your membership card first.");
+            return BagCheckoutResult.Fail($"Scan your membership {_options.BadgeName.ToLowerInvariant()} first.");
         }
 
         if (!member.IsActive)
@@ -128,17 +128,20 @@ public sealed class LoanService : ILoanService
 
         var borrowed = new List<LoanResult>();
         var problems = new List<string>();
-        foreach (var bookId in bookIds.Distinct())
+        var ids = bookIds.Distinct().ToArray();
+        var books = (await _books.GetByIdsAsync(ids, cancellationToken)).ToDictionary(book => book.Id);
+        var openIds = (await _loans.ListOpenByBookIdsAsync(ids, cancellationToken))
+            .Select(loan => loan.BookId)
+            .ToHashSet();
+        foreach (var bookId in ids)
         {
-            var book = await _books.GetByIdAsync(bookId, cancellationToken);
-            if (book is null)
+            if (!books.TryGetValue(bookId, out var book))
             {
                 problems.Add("A book in the bag is no longer in the catalog.");
                 continue;
             }
 
-            var open = await _loans.GetOpenByBookIdAsync(book.Id, cancellationToken);
-            if (open is not null)
+            if (openIds.Contains(book.Id))
             {
                 problems.Add($"{book.Title} is already checked out.");
                 continue;
@@ -218,7 +221,7 @@ public sealed class LoanService : ILoanService
         var member = await _members.GetByIdAsync(memberId, cancellationToken);
         if (member is null || !member.IsActive)
         {
-            return LoanResult.Fail("Scan your membership card first.");
+            return LoanResult.Fail($"Scan your membership {_options.BadgeName.ToLowerInvariant()} first.");
         }
 
         var loan = await _loans.GetByIdAsync(loanId, cancellationToken);

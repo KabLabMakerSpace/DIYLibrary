@@ -1,0 +1,15 @@
+@{
+    ViewData["Title"] = "Reboot";
+}
+
+<h1 class="mb-3 display-5 fw-bold">Restart the Raspberry Pi?</h1>
+<p class="fs-4">The kiosk will turn off and come back in about a minute. Anyone using it will be signed out.</p>
+@if (ViewData["Message"] is string message)
+{
+    <div class="alert alert-danger fs-4" role="alert">@message</div>
+}
+<form method="post" asp-action="Reboot" class="reboot-actions d-flex flex-wrap gap-3 mt-4">
+    @Html.AntiForgeryToken()
+    <button class="btn btn-danger rounded-3 fw-bold fs-4 px-4" type="submit">Restart the Pi</button>
+    <a class="btn btn-secondary rounded-3 fw-bold fs-4 px-4" asp-action="Index">Cancel</a>
+</form>

@@ -20,11 +20,21 @@ html {
 
 body.theme-app {
   --bs-bg-opacity: .5;
-  padding-right: 20px;
 }
 
-.navbar.bg-primary {
+.navbar.bg-primary,
+.kiosk-navbar {
   --bs-bg-opacity: 1;
+  min-height: 64px;
+  background-color: #75a8ef !important;
+  border-bottom: 3px solid rgba(33, 37, 41, 0.35);
+}
+
+.navbar .navbar-brand,
+.kiosk-navbar .navbar-brand {
+  color: #212529;
+  font-size: 2rem;
+  font-weight: 700;
 }
 
 .box-shadow {
@@ -49,4 +59,15 @@ body.theme-app {
 .theme-app .form-control {
   min-height: 48px;
   font-size: 1.05rem;
+}
+
+.reboot-actions .btn {
+  min-height: 64px;
+}
+
+.ui-icon {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+  display: inline-block;
 }

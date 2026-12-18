@@ -2,10 +2,11 @@ using DIYLibrary.Web.Data;
 using DIYLibrary.Web.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace DIYLibrary.Web.Controllers;
 
-[Authorize]
+[Authorize(Roles = LibraryRoles.Librarian)]
 [Route("api/books")]
 public sealed class CatalogBooksController : Controller
 {
@@ -23,7 +24,7 @@ public sealed class CatalogBooksController : Controller
     {
         if (string.IsNullOrWhiteSpace(code))
         {
-            return BadRequest(new { message = "A tag or ISBN is required." });
+            return BadRequest(new { message = "A barcode is required." });
         }
 
         var matches = await _books.FindAllByScanCodeAsync(code, cancellationToken);
@@ -40,7 +41,6 @@ public sealed class CatalogBooksController : Controller
             book.Isbn,
             book.CopyNumber,
             book.Status,
-            book.RfidTagId,
             book.CoverUrl
         }));
     }
@@ -66,23 +66,28 @@ public sealed class CatalogBooksController : Controller
     }
 }
 
-[Authorize]
+[Authorize(Roles = LibraryRoles.Librarian)]
 [Route("api/members")]
 public sealed class CatalogMembersController : Controller
 {
     private readonly IMemberRepository _members;
+    private readonly LibraryOptions _options;
 
-    public CatalogMembersController(IMemberRepository members) => _members = members;
+    public CatalogMembersController(IMemberRepository members, IOptions<LibraryOptions> options)
+    {
+        _members = members;
+        _options = options.Value;
+    }
 
     [HttpGet("lookup")]
     public async Task<IActionResult> Lookup(string? barcode, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(barcode))
         {
-            return BadRequest(new { message = "A card barcode is required." });
+            return BadRequest(new { message = $"A {_options.BadgeName.ToLowerInvariant()} barcode is required." });
         }
 
-        var member = await _members.GetByBarcodeAsync(barcode, cancellationToken);
+        var member = await _members.GetByBadgeAsync(barcode, cancellationToken);
         if (member is null)
         {
             return NotFound(new { message = "Member not found." });
@@ -92,18 +97,18 @@ public sealed class CatalogMembersController : Controller
     }
 }
 
-[Authorize]
+[Authorize(Roles = LibraryRoles.Librarian + "," + LibraryRoles.Member)]
 [Route("api/loans")]
 public sealed class CatalogLoansController : Controller
 {
-    private readonly ILoanRepository _loans;
+    private readonly IDashboardService _dashboard;
 
-    public CatalogLoansController(ILoanRepository loans) => _loans = loans;
+    public CatalogLoansController(IDashboardService dashboard) => _dashboard = dashboard;
 
     [HttpGet("open")]
     public async Task<IActionResult> Open(long memberId, CancellationToken cancellationToken)
     {
-        var loans = await _loans.ListOpenByMemberAsync(memberId, cancellationToken);
+        var loans = await _dashboard.OpenLoansAsync(User, memberId, cancellationToken);
         return Json(loans);
     }
 }

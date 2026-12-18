@@ -4,7 +4,7 @@ public sealed class Member
 {
     public long Id { get; set; }
     public string Name { get; set; } = "";
-    public string CardBarcode { get; set; } = "";
+    public string BadgeBarcode { get; set; } = "";
     public string? Email { get; set; }
     public string? Phone { get; set; }
     public bool IsActive { get; set; } = true;
@@ -20,15 +20,8 @@ public sealed class Book
     public string? Author { get; set; }
     public string? CoverUrl { get; set; }
     public int CopyNumber { get; set; } = 1;
-    public string? RfidTagId { get; set; }
     public string Status { get; set; } = BookStatus.Available;
     public DateTimeOffset AddedAt { get; set; }
-
-    /// <summary>
-    /// When set, this copy's RFID tag signs that member in as a librarian.
-    /// The member must still be an active librarian at scan time. The ISBN does not.
-    /// </summary>
-    public long? LibrarianMemberId { get; set; }
 }
 
 public sealed class Loan
@@ -67,6 +60,19 @@ public sealed class OpenLoanSummary
     public bool IsOverdue(DateTimeOffset now) => DueAt < now;
 }
 
+public sealed class ReturnedLoanSummary
+{
+    public long LoanId { get; set; }
+    public long BookId { get; set; }
+    public long MemberId { get; set; }
+    public string Title { get; set; } = "";
+    public string? Author { get; set; }
+    public string MemberName { get; set; } = "";
+    public DateTimeOffset CheckedOutAt { get; set; }
+    public DateTimeOffset DueAt { get; set; }
+    public DateTimeOffset ReturnedAt { get; set; }
+}
+
 public static class BookStatus
 {
     public const string Available = "Available";
@@ -87,7 +93,7 @@ public static class LibraryEventType
     public const string MemberUpdated = "MemberUpdated";
     public const string LibrarianReturn = "LibrarianReturn";
     public const string LibrarianLogin = "LibrarianLogin";
-    public const string LibrarianBookAssigned = "LibrarianBookAssigned";
+    public const string HostReboot = "HostReboot";
 }
 
 public static class KioskUndoAction
@@ -153,6 +159,7 @@ public sealed class BagItem
 
 public sealed class CheckoutLine
 {
+    public long BookId { get; set; }
     public string Title { get; set; } = "";
     public string? Author { get; set; }
     public string? CoverUrl { get; set; }
@@ -171,18 +178,19 @@ public sealed class KioskViewModel
     public string? ConfirmTitle { get; set; }
     public string? ConfirmAuthor { get; set; }
     public string? ConfirmCover { get; set; }
+    public long? ConfirmBookId { get; set; }
     public DateTimeOffset? ConfirmDue { get; set; }
     public bool CanUndo { get; set; }
     public int TimeoutSeconds { get; set; } = 30;
 
     public bool HoldSession => Member is not null || Bag.Count > 0;
     public bool PromptForLibrarian { get; set; }
+    public bool PromptForMemberHome { get; set; }
 }
 
 public sealed class BookListViewModel
 {
     public IReadOnlyList<Book> Books { get; set; } = [];
-    public IReadOnlyList<Member> Members { get; set; } = [];
 }
 
 public sealed class KioskHomeViewModel
@@ -193,9 +201,19 @@ public sealed class KioskHomeViewModel
 
 public sealed class DashboardViewModel
 {
+    public bool IsPersonal { get; set; }
+    public string MemberName { get; set; } = "";
+    public DateTimeOffset GeneratedAt { get; set; }
+    public DateTimeOffset DueSoonUntil { get; set; }
+    public int DueSoonDays { get; set; }
     public int MemberCount { get; set; }
     public int BookCount { get; set; }
     public int OpenLoanCount { get; set; }
+    public int DueSoonCount { get; set; }
     public int OverdueCount { get; set; }
+    public IReadOnlyList<OpenLoanSummary> CurrentLoans { get; set; } = [];
+    public IReadOnlyList<OpenLoanSummary> DueSoonLoans { get; set; } = [];
+    public IReadOnlyList<OpenLoanSummary> OverdueLoans { get; set; } = [];
+    public IReadOnlyList<ReturnedLoanSummary> History { get; set; } = [];
     public IReadOnlyList<LibraryEvent> RecentEvents { get; set; } = [];
 }

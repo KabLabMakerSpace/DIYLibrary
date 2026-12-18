@@ -1,4 +1,4 @@
-// Captures USB keyboard-wedge bursts (barcode cards and RFID readers) that end in Enter
+// Captures USB keyboard-wedge bursts from a barcode scanner that end in Enter
 // and posts them to the kiosk. A focused field still accepts a slow, typed code.
 (function () {
   var timeoutSeconds = Number(document.body.dataset.timeoutSeconds || "0");
@@ -43,6 +43,8 @@
     form.dataset.submitted = "1";
     form.submit();
   }
+
+  initGallery();
 
   var form = document.querySelector("[data-scan-form]");
   var input = document.querySelector("[data-scan-input]");
@@ -117,21 +119,6 @@
     window.setTimeout(focusScan, 0);
   });
 
-  if (window.signalR) {
-    var connection = new signalR.HubConnectionBuilder()
-      .withUrl("/hubs/rfid")
-      .withAutomaticReconnect()
-      .build();
-    connection.on("tagRead", function (tagId) {
-      if (tagId) {
-        submitCode(String(tagId));
-      }
-    });
-    connection.start().catch(function () {
-      // Keyboard wedge still works when the hub is down.
-    });
-  }
-
   var kind = document.body.dataset.flashKind;
   if (kind === "success" || kind === "error") {
     try {
@@ -152,48 +139,167 @@
     }
   }
 
-  var gallery = document.querySelector("[data-book-gallery]");
-  if (gallery) {
-    var cards = Array.prototype.slice.call(gallery.querySelectorAll(".gallery-card"));
-    if (cards.length > 1) {
-      var galleryTimer = 0;
-
-      function resetGalleryTimer() {
-        window.clearInterval(galleryTimer);
-        galleryTimer = window.setInterval(function () {
-          var firstCard = cards[0];
-          var cardGap = parseFloat(window.getComputedStyle(gallery).gap) || 0;
-          var advance = firstCard.getBoundingClientRect().width + cardGap;
-          var nextLeft = gallery.scrollLeft + advance;
-
-          if (nextLeft + gallery.clientWidth >= gallery.scrollWidth - 2) {
-            nextLeft = 0;
-          }
-
-          gallery.scrollTo({ left: nextLeft, behavior: "smooth" });
-        }, 4000);
-      }
-
-      function pauseGalleryTimer() {
-        window.clearInterval(galleryTimer);
-      }
-
-      ["pointerdown", "touchstart"].forEach(function (name) {
-        gallery.addEventListener(name, pauseGalleryTimer, { passive: true });
-      });
-      ["pointerup", "pointercancel", "touchend", "touchcancel", "wheel"].forEach(function (name) {
-        gallery.addEventListener(name, resetGalleryTimer, { passive: true });
-      });
-
-      document.addEventListener("visibilitychange", function () {
-        if (document.hidden) {
-          window.clearInterval(galleryTimer);
-        } else {
-          resetGalleryTimer();
-        }
-      });
-
-      resetGalleryTimer();
+  function initGallery() {
+    var gallery = document.querySelector("[data-book-gallery]");
+    if (!gallery || gallery.dataset.ready === "1") {
+      return;
     }
+    gallery.dataset.ready = "1";
+    gallery.classList.add("is-ready");
+
+    var cards = Array.prototype.slice.call(gallery.querySelectorAll(".gallery-card"));
+    var galleryTimer = 0;
+    var activeId = null;
+    var originX = 0;
+    var originScroll = 0;
+    var lastX = 0;
+    var lastTime = 0;
+    var velocity = 0;
+    var dragged = false;
+    var tracking = false;
+    var momentumFrame = 0;
+    var suppressClick = false;
+    var threshold = 10;
+
+    function pauseGalleryTimer() {
+      window.clearInterval(galleryTimer);
+      galleryTimer = 0;
+    }
+
+    function resetGalleryTimer() {
+      pauseGalleryTimer();
+      if (cards.length < 2) {
+        return;
+      }
+      galleryTimer = window.setInterval(function () {
+        var firstCard = cards[0];
+        var cardGap = parseFloat(window.getComputedStyle(gallery).gap) || 0;
+        var advance = firstCard.getBoundingClientRect().width + cardGap;
+        var nextLeft = gallery.scrollLeft + advance;
+        if (nextLeft + gallery.clientWidth >= gallery.scrollWidth - 2) {
+          nextLeft = 0;
+        }
+        // Instant advance. A smooth scroll of decoded covers drops frames on a Pi.
+        gallery.scrollTo({ left: nextLeft, behavior: "auto" });
+      }, 4000);
+    }
+
+    function cancelMomentum() {
+      if (momentumFrame) {
+        window.cancelAnimationFrame(momentumFrame);
+        momentumFrame = 0;
+      }
+    }
+
+    function glide(speed) {
+      var previous = performance.now();
+      function step(now) {
+        var dt = Math.min(32, now - previous);
+        previous = now;
+        var max = Math.max(0, gallery.scrollWidth - gallery.clientWidth);
+        if (Math.abs(speed) < 0.02 || max === 0) {
+          momentumFrame = 0;
+          resetGalleryTimer();
+          return;
+        }
+        gallery.scrollLeft -= speed * dt;
+        if (gallery.scrollLeft <= 0 || gallery.scrollLeft >= max - 1) {
+          momentumFrame = 0;
+          resetGalleryTimer();
+          return;
+        }
+        speed *= Math.pow(0.94, dt / 16);
+        momentumFrame = window.requestAnimationFrame(step);
+      }
+      momentumFrame = window.requestAnimationFrame(step);
+    }
+
+    gallery.addEventListener("pointerdown", function (event) {
+      if (event.pointerType === "mouse" && event.button !== 0) {
+        return;
+      }
+      cancelMomentum();
+      pauseGalleryTimer();
+      tracking = true;
+      dragged = false;
+      activeId = event.pointerId;
+      originX = lastX = event.clientX;
+      originScroll = gallery.scrollLeft;
+      lastTime = event.timeStamp;
+      velocity = 0;
+      if (gallery.setPointerCapture) {
+        gallery.setPointerCapture(event.pointerId);
+      }
+    });
+
+    gallery.addEventListener("pointermove", function (event) {
+      if (!tracking || event.pointerId !== activeId) {
+        return;
+      }
+      var dx = event.clientX - originX;
+      if (!dragged && Math.abs(dx) < threshold) {
+        return;
+      }
+      dragged = true;
+      gallery.classList.add("is-dragging");
+      event.preventDefault();
+      var dt = event.timeStamp - lastTime;
+      if (dt > 0) {
+        var instant = (event.clientX - lastX) / dt;
+        velocity = velocity * 0.6 + instant * 0.4;
+      }
+      lastX = event.clientX;
+      lastTime = event.timeStamp;
+      gallery.scrollLeft = originScroll - dx;
+    }, { passive: false });
+
+    function finish(event) {
+      if (!tracking || event.pointerId !== activeId) {
+        return;
+      }
+      tracking = false;
+      activeId = null;
+      gallery.classList.remove("is-dragging");
+      if (!dragged) {
+        resetGalleryTimer();
+        return;
+      }
+      suppressClick = true;
+      if (Math.abs(velocity) < 0.05) {
+        resetGalleryTimer();
+        return;
+      }
+      glide(velocity);
+    }
+
+    gallery.addEventListener("pointerup", finish);
+    gallery.addEventListener("pointercancel", function (event) {
+      suppressClick = false;
+      finish(event);
+    });
+
+    gallery.addEventListener("click", function (event) {
+      if (!suppressClick) {
+        return;
+      }
+      suppressClick = false;
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
+
+    gallery.addEventListener("dragstart", function (event) {
+      event.preventDefault();
+    });
+
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) {
+        pauseGalleryTimer();
+        cancelMomentum();
+      } else if (!tracking) {
+        resetGalleryTimer();
+      }
+    });
+
+    resetGalleryTimer();
   }
 })();

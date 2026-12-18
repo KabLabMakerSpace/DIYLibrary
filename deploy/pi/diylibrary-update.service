@@ -1,0 +1,22 @@
+[Unit]
+Description=Update DIYLibrary from GitHub and publish when the branch changes
+After=network.target
+Wants=network.target
+Before=diylibrary.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# A cold publish on a Pi can take several minutes. 0 disables the start timeout.
+TimeoutStartSec=0
+Environment=DOTNET_ROOT=/usr/share/dotnet
+Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1
+Environment=DOTNET_NOLOGO=1
+Environment=DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+Environment=NUGET_PACKAGES=/var/cache/diylibrary/nuget
+Environment=DOTNET_CLI_HOME=/var/cache/diylibrary/dotnet
+Environment=PATH=/usr/share/dotnet:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/opt/diylibrary/bin/update.sh
+
+[Install]
+WantedBy=multi-user.target

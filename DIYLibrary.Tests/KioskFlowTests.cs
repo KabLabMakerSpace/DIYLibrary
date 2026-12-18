@@ -33,12 +33,11 @@ public sealed class KioskFlowTests : IAsyncDisposable
         Assert.Contains("<svg", home, StringComparison.Ordinal);
         Assert.Contains("Start", home, StringComparison.Ordinal);
         Assert.Contains(SampleCatalog.NormanTitle, home, StringComparison.Ordinal);
-        Assert.DoesNotContain(SampleCatalog.StaffTitle, home, StringComparison.Ordinal);
         Assert.Contains("/Kiosk/Cover/", home, StringComparison.Ordinal);
 
         var checkout = await client.GetStringAsync("/Kiosk/Checkout");
         Assert.Contains("Scan a book", checkout, StringComparison.Ordinal);
-        Assert.Contains("Librarians: scan your card", checkout, StringComparison.Ordinal);
+        Assert.Contains("Librarians: scan your badge", checkout, StringComparison.Ordinal);
         Assert.DoesNotContain("aria-label=\"Librarian\"", checkout, StringComparison.Ordinal);
     }
 
@@ -51,7 +50,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
             HandleCookies = true
         });
         var checkout = await client.GetStringAsync("/Kiosk/Checkout");
-        var bag = await PostScanAsync(client, checkout, SampleCatalog.NormanRfid);
+        var bag = await PostScanAsync(client, checkout, SampleCatalog.NormanIsbn);
         await Task.Delay(TimeSpan.FromMilliseconds(600));
         await PostScanAsync(client, bag, SampleCatalog.AdaBarcode);
 
@@ -73,14 +72,14 @@ public sealed class KioskFlowTests : IAsyncDisposable
         var home = await client.GetStringAsync("/Kiosk/Checkout");
         Assert.Contains("Scan a book", home, StringComparison.Ordinal);
 
-        var one = await PostScanAsync(client, home, SampleCatalog.NormanRfid);
+        var one = await PostScanAsync(client, home, SampleCatalog.NormanIsbn);
         Assert.Contains("Book bag", one, StringComparison.Ordinal);
         Assert.Contains(SampleCatalog.NormanTitle, one, StringComparison.Ordinal);
 
         await Task.Delay(TimeSpan.FromMilliseconds(600));
-        var bag = await PostScanAsync(client, one, SampleCatalog.PragRfid);
+        var bag = await PostScanAsync(client, one, SampleCatalog.PragIsbn);
         Assert.Contains(SampleCatalog.PragTitle, bag, StringComparison.Ordinal);
-        Assert.Contains("Scan your card", bag, StringComparison.Ordinal);
+        Assert.Contains("Scan your badge", bag, StringComparison.Ordinal);
 
         await Task.Delay(TimeSpan.FromMilliseconds(600));
         var borrowed = await PostScanAsync(client, bag, SampleCatalog.AdaBarcode);
@@ -90,7 +89,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
         Assert.Contains("Undo", borrowed, StringComparison.Ordinal);
 
         await Task.Delay(TimeSpan.FromMilliseconds(600));
-        var returned = await PostScanAsync(client, borrowed, SampleCatalog.NormanRfid);
+        var returned = await PostScanAsync(client, borrowed, SampleCatalog.NormanIsbn);
         Assert.Contains("Returned. Thank you.", returned, StringComparison.Ordinal);
         Assert.Contains(SampleCatalog.PragTitle, returned, StringComparison.Ordinal);
     }
@@ -104,7 +103,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
             HandleCookies = true
         });
         var home = await borrower.GetStringAsync("/Kiosk/Checkout");
-        var bag = await PostScanAsync(borrower, home, SampleCatalog.MakeRfid);
+        var bag = await PostScanAsync(borrower, home, SampleCatalog.MakeIsbn);
         await Task.Delay(TimeSpan.FromMilliseconds(600));
         await PostScanAsync(borrower, bag, SampleCatalog.AdaBarcode);
 
@@ -118,7 +117,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
         Assert.Contains("not in the catalog", unknown, StringComparison.Ordinal);
 
         await Task.Delay(TimeSpan.FromMilliseconds(600));
-        var taken = await PostScanAsync(other, unknown, SampleCatalog.MakeRfid);
+        var taken = await PostScanAsync(other, unknown, SampleCatalog.MakeIsbn);
         Assert.Contains("already checked out", taken, StringComparison.Ordinal);
         Assert.DoesNotContain("Book bag", taken, StringComparison.Ordinal);
     }
@@ -132,10 +131,10 @@ public sealed class KioskFlowTests : IAsyncDisposable
             HandleCookies = true
         });
         var home = await client.GetStringAsync("/Kiosk/Checkout");
-        var bag = await PostScanAsync(client, home, SampleCatalog.NormanRfid);
+        var bag = await PostScanAsync(client, home, SampleCatalog.NormanIsbn);
         await Task.Delay(TimeSpan.FromMilliseconds(600));
         var rejected = await PostScanAsync(client, bag, "M-9999");
-        Assert.Contains("Card not recognized", rejected, StringComparison.Ordinal);
+        Assert.Contains("Badge not recognized", rejected, StringComparison.Ordinal);
         Assert.Contains(SampleCatalog.NormanTitle, rejected, StringComparison.Ordinal);
 
         var getLogout = await client.GetAsync("/Kiosk/Logout");
@@ -157,7 +156,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
             HandleCookies = true
         });
         var home = await client.GetStringAsync("/Kiosk/Checkout");
-        var bag = await PostScanAsync(client, home, SampleCatalog.NormanRfid);
+        var bag = await PostScanAsync(client, home, SampleCatalog.NormanIsbn);
         var bookId = Regex.Match(bag, "name=\"bookId\" value=\"(\\d+)\"").Groups[1].Value;
         Assert.False(string.IsNullOrEmpty(bookId));
 
@@ -181,7 +180,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
 
         var page = await PostScanAsync(client, home, "M-9999");
 
-        Assert.Contains("Card not recognized", page, StringComparison.Ordinal);
+        Assert.Contains("Badge not recognized", page, StringComparison.Ordinal);
         Assert.DoesNotContain("Hello,", page, StringComparison.Ordinal);
     }
 
@@ -191,7 +190,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
         var client = Client();
         var page = await client.GetStringAsync("/Dashboard");
 
-        Assert.Contains("Scan your librarian card or assigned book to continue.", page, StringComparison.Ordinal);
+        Assert.Contains("Scan your membership badge to open your loans.", page, StringComparison.Ordinal);
         Assert.DoesNotContain("Recent activity", page, StringComparison.Ordinal);
 
         var dashboard = await PostScanAsync(client, page, SampleCatalog.LibrarianBarcode);
@@ -213,7 +212,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
 
         await Task.Delay(TimeSpan.FromMilliseconds(600));
         var unknown = await PostScanAsync(client, member, "M-9999");
-        Assert.Contains("Card not recognized", unknown, StringComparison.Ordinal);
+        Assert.Contains("Badge not recognized", unknown, StringComparison.Ordinal);
         Assert.DoesNotContain("aria-label=\"Librarian\"", unknown, StringComparison.Ordinal);
 
         await Task.Delay(TimeSpan.FromMilliseconds(600));
@@ -245,7 +244,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
             ["id"] = "2",
             ["librarian"] = "false"
         });
-        Assert.Contains("Librarians: scan your card", signedOut, StringComparison.Ordinal);
+        Assert.Contains("Librarians: scan your badge", signedOut, StringComparison.Ordinal);
         Assert.DoesNotContain("aria-label=\"Librarian\"", signedOut, StringComparison.Ordinal);
         Assert.DoesNotContain("Make librarian", signedOut, StringComparison.Ordinal);
 
@@ -258,43 +257,27 @@ public sealed class KioskFlowTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Assigned_book_opens_the_menu_and_other_scans_do_not()
+    public async Task Book_barcode_goes_in_the_bag_and_does_not_open_the_librarian_menu()
     {
         var client = Client();
-        var checkout = await client.GetStringAsync("/Kiosk/Checkout");
-        var signedIn = await PostScanAsync(client, checkout, SampleCatalog.StaffRfid);
-        Assert.Contains("aria-label=\"Librarian\"", signedIn, StringComparison.Ordinal);
-        Assert.Contains("Librarian tools are open.", signedIn, StringComparison.Ordinal);
-        Assert.DoesNotContain("Book bag", signedIn, StringComparison.Ordinal);
-
-        var books = await client.GetStringAsync("/Books");
-        Assert.Contains(SampleCatalog.StaffTitle, books, StringComparison.Ordinal);
-        var assigned = await PostFormAsync(client, "/Books/AssignLibrarian", books, new Dictionary<string, string>
-        {
-            ["id"] = "1",
-            ["librarianMemberId"] = "2"
-        });
-        Assert.Contains("signs in " + SampleCatalog.GraceName, assigned, StringComparison.Ordinal);
-
-        await PostFormAsync(client, "/Kiosk/Logout", assigned, new Dictionary<string, string>());
-        var loggedOut = await client.GetStringAsync("/Dashboard");
-        Assert.Contains("Scan your librarian card or assigned book to continue.", loggedOut, StringComparison.Ordinal);
-        Assert.DoesNotContain("Recent activity", loggedOut, StringComparison.Ordinal);
-
-        var fresh = Client();
-        var start = await fresh.GetStringAsync("/Kiosk/Checkout");
-        var isbn = await PostScanAsync(fresh, start, SampleCatalog.NormanIsbn);
+        var start = await client.GetStringAsync("/Kiosk/Checkout");
+        var isbn = await PostScanAsync(client, start, SampleCatalog.NormanIsbn);
         Assert.Contains("Added " + SampleCatalog.NormanTitle, isbn, StringComparison.Ordinal);
+        Assert.Contains("Book bag", isbn, StringComparison.Ordinal);
         Assert.DoesNotContain("aria-label=\"Librarian\"", isbn, StringComparison.Ordinal);
+        Assert.DoesNotContain("Librarian tools are open.", isbn, StringComparison.Ordinal);
 
         await Task.Delay(TimeSpan.FromMilliseconds(600));
-        var tag = await PostScanAsync(fresh, isbn, SampleCatalog.NormanRfid);
-        Assert.Contains("aria-label=\"Librarian\"", tag, StringComparison.Ordinal);
-        Assert.Contains("Librarian tools are open.", tag, StringComparison.Ordinal);
+        var signedIn = await PostScanAsync(client, isbn, SampleCatalog.LibrarianBarcode);
+        Assert.Contains("aria-label=\"Librarian\"", signedIn, StringComparison.Ordinal);
+        var books = await client.GetStringAsync("/Books");
+        Assert.Contains(SampleCatalog.NormanTitle, books, StringComparison.Ordinal);
+        Assert.Contains(SampleCatalog.NormanIsbn, books, StringComparison.Ordinal);
+        Assert.DoesNotContain("RFID", books, StringComparison.OrdinalIgnoreCase);
 
         var other = Client();
         var otherStart = await other.GetStringAsync("/Kiosk/Checkout");
-        var bag = await PostScanAsync(other, otherStart, SampleCatalog.PragRfid);
+        var bag = await PostScanAsync(other, otherStart, SampleCatalog.PragIsbn);
         Assert.Contains("Book bag", bag, StringComparison.Ordinal);
         Assert.Contains(SampleCatalog.PragTitle, bag, StringComparison.Ordinal);
         Assert.DoesNotContain("aria-label=\"Librarian\"", bag, StringComparison.Ordinal);
@@ -313,7 +296,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
             }
 
             page = await PostScanAsync(client, page, "M-9999");
-            Assert.Contains("Card not recognized", page, StringComparison.Ordinal);
+            Assert.Contains("Badge not recognized", page, StringComparison.Ordinal);
             Assert.DoesNotContain("aria-label=\"Librarian\"", page, StringComparison.Ordinal);
         }
 
@@ -324,7 +307,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
         Assert.DoesNotContain("Hello, " + SampleCatalog.GraceName, page, StringComparison.Ordinal);
 
         await Task.Delay(TimeSpan.FromMilliseconds(600));
-        page = await PostScanAsync(client, page, SampleCatalog.NormanRfid);
+        page = await PostScanAsync(client, page, SampleCatalog.NormanIsbn);
         Assert.Contains("Added " + SampleCatalog.NormanTitle, page, StringComparison.Ordinal);
         Assert.DoesNotContain("aria-label=\"Librarian\"", page, StringComparison.Ordinal);
     }
