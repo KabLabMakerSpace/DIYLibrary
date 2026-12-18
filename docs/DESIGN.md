@@ -44,6 +44,9 @@ The kiosk is a single appliance. Preferred input devices all pretend to be a USB
 | Raspberry Pi 5, 4 GB or more | Host | 64-bit Raspberry Pi OS, linux-arm64 |
 | Raspberry Pi Touch Display 2, 7" | Kiosk screen | 720×1280 native; the UI is aimed at landscape 1280×720 and still usable at 800×480 |
 | Case or kiosk stand | Holds the display at the bench | Nothing in software assumes a particular stand |
+| USB barcode scanner, keyboard emulation | Member cards and ISBNs | Code 128 or QR. Program it with an Enter suffix and no prefix. Mini E2100 cable hookup: [E2100-FPC.md](E2100-FPC.md) |
+| HF RFID reader, 13.56 MHz | Book tags | Preferred: USB keyboard-emulation reader. Alternate: RC522 or PN532 on SPI or I²C |
+| RFID stickers | One tag per copy | ISO 15693 (ICODE SLIX) or NTAG213, inside the back cover |
 | USB barcode scanner, keyboard emulation | Member cards and book barcodes | Code 128 or QR. Program it with an Enter suffix and no prefix |
 | microSD 64 GB+ or NVMe | OS and the SQLite file | NVMe is preferred; the database is a small file either way |
 | Optional thermal printer | Due-date slips | Not driven by this scaffold |
