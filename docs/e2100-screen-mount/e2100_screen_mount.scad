@@ -1,24 +1,30 @@
-// E2100 scan engine mount for a 7" Raspberry Pi DSI touch screen  (v3, portrait)
+// E2100 scan engine mount for a 7" Raspberry Pi DSI touch screen  (v4, portrait)
 // -----------------------------------------------------------------------------
 // The screen stands in PORTRAIT, so the mount sits on the SHORT edge.
 // A bar on that edge screws into the two threaded mounting points on the
-// back of the screen at that end. A cradle on top holds the E2100 tilted
-// DOWN 45 degrees (adjustable), window facing forward-down.
+// back of the screen at that end. A cradle on top holds the E2100 with its
+// window pointing DOWN 45 degrees (adjustable), toward the person in front.
 //
-// The cradle is open on top: drop the scanner in from above. Two narrow
-// side lips and a sill at the front stop it sliding out of the window side.
-// The cable leaves through a slot in the back wall (open on top so the cable
-// lays in), then goes over the back of the bar and down behind the screen.
+// v4: the cradle opens at the BACK, not on top. Drop the scanner in from
+// behind, window first. It rests on a window frame (side lips, a sill and a
+// top lip) that faces forward-down, so it can only sit with the window
+// pointing down. A roof closes the face that used to be open (in v3 the
+// pocket was open on top and the scanner fitted window-up just as easily).
+// Gravity holds the scanner against the frame. The open back is also where
+// the FPC ribbon leaves, so the cable can come off the connector wherever it
+// sits (on this module it is near the left end), then over the back of the
+// bar and down behind the screen.
 //
 // PRINTING: the exported STL lies on its back plate (the flat face that
 // touches nothing goes on the bed). No supports needed; the steepest
-// overhang is the tilt angle (45 degrees by default).
-// PLA or PETG, 0.2 mm layers, 3+ walls, 20%+ infill.
+// overhangs (the roof and the window frame) are at the tilt angle
+// (45 degrees by default). PLA or PETG, 0.2 mm layers, 3+ walls, 20%+ infill.
 // Screws go in from behind, through the back plate, into the threaded points.
 //
 // Axes (as designed, before the print rotation):
-//   X = along the top (short) edge, centred; Y = depth (negative = toward you);
-//   Z = up. The front of the glass is at y = 0, the top edge at z = 0.
+//   X = along the top (short) edge, centred, +X to your right as you face
+//   the screen; Y = depth (negative = toward you); Z = up.
+//   The front of the glass is at y = 0, the top edge at z = 0.
 //
 // ALL NUMBERS MARKED (MEASURE) ARE ESTIMATES. Check them with calipers.
 
@@ -52,18 +58,14 @@ sc_clear = 0.3; // clearance on each side of the pocket
 tilt  = 45;    // degrees the window points down (0 = straight ahead)
 cradle_x = 0;  // cradle position along the bar (0 = centred)
 
-/* [Cradle walls and front retainers] */
+/* [Cradle walls and window frame] */
 side_wall = 2.5; // left and right walls
-wall      = 2.0; // back wall
-floor_t   = 2.0; // floor under the scanner
-win_lip_w = 2.0; // how far each side lip covers the scanner's front face
-win_lip_d = 1.5; // thickness of the side lips
-win_sill  = 1.0; // height of the sill along the bottom of the window (0 = none)
-
-/* [Scanner cable] */
-cable_w  = 10;   // (MEASURE) slot width for the cable (12-pin FPC is about 7 mm wide)
-cable_x  = 0;    // slot position across the scanner (0 = centred)
-cable_z0 = 1.0;  // slot starts this far above the pocket floor
+roof_t    = 2.0; // roof over the scanner (the forward-up face)
+floor_t   = 2.0; // floor under the scanner (the back-down face)
+win_lip_w = 2.0; // how far each side lip covers the scanner's window face
+win_lip_d = 1.5; // thickness of the window frame
+win_sill  = 1.0; // lip along the bottom (floor side) of the window
+win_top   = 1.0; // lip along the top (roof side) of the window
 
 $fn = 48;
 eps = 0.01;
@@ -75,8 +77,8 @@ pw = sc_w + 2*sc_clear;
 pd = sc_d + 2*sc_clear;
 ph = sc_h + 2*sc_clear;
 box_w = pw + 2*side_wall;            // cradle outer size, in its own tilted frame
-box_d = win_lip_d + pd + wall;
-box_h = floor_t + ph;                // walls as tall as the scanner; open on top
+box_d = win_lip_d + pd;              // open at the back (no back wall)
+box_h = floor_t + ph + roof_t;
 // place the tilted cradle so its back-bottom corner is flush with the back face
 piv_y = back_y1 - box_d*cos(tilt);
 piv_z = bridge_t;
@@ -111,14 +113,11 @@ module cradle_solid() {
 
 module cradle_cuts() {
     tilted() {
-        // scanner pocket, open on top
-        translate([-pw/2, win_lip_d, floor_t]) cube([pw, pd, ph + 20]);
-        // window opening between the side lips, above the sill
+        // scanner pocket, open at the back so the scanner drops in window first
+        translate([-pw/2, win_lip_d, floor_t]) cube([pw, pd + 20, ph]);
+        // window opening inside the frame: side lips, sill and top lip
         translate([-pw/2 + win_lip_w, -1, floor_t + win_sill])
-            cube([pw - 2*win_lip_w, win_lip_d + 1 + eps, ph + 20]);
-        // cable slot through the back wall, open on top
-        translate([cable_x - cable_w/2, win_lip_d + pd - eps, floor_t + cable_z0])
-            cube([cable_w, wall + 2, ph + 20]);
+            cube([pw - 2*win_lip_w, win_lip_d + 1 + eps, ph - win_sill - win_top]);
     }
 }
 
@@ -139,3 +138,4 @@ else
 // Preview helpers: set print_orientation = false and uncomment to see the screen and scanner
 // %translate([-mount_w/2, 0, -165]) cube([mount_w, post_depth, 165]);
 // %tilted() translate([-sc_w/2, win_lip_d + sc_clear, floor_t + sc_clear]) cube([sc_w, sc_d, sc_h]);
+// The window is the scanner face at the frame; its connector side faces out of the open back.
