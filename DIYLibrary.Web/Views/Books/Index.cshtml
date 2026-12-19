@@ -26,7 +26,10 @@
             @foreach (var book in Model.Books)
             {
                 <tr>
-                    <td>@book.Title</td>
+                    <td>
+                        @book.Title
+                        <a class="ms-2 small" asp-action="Edit" asp-route-id="@book.Id">Edit</a>
+                    </td>
                     <td>@book.Author</td>
                     <td>@book.Isbn</td>
                     <td>@book.CopyNumber</td>

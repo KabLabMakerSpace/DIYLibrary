@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 using DIYLibrary.Web.Models;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -297,6 +298,16 @@ public sealed class CoverImageService : ICoverImageService, IDisposable
     {
         var isbn = IsbnDigits(book.Isbn);
         var name = isbn.Length > 0 ? isbn : $"book-{book.Id}";
+
+        // A book with its own cover URL gets a file per URL. Editing the URL then
+        // reads a new file instead of the old picture, an in-flight download of
+        // the old URL can't refill the new name, and copies that share an ISBN
+        // keep their own covers. Books with no cover URL keep the plain ISBN name.
+        if (!string.IsNullOrWhiteSpace(book.CoverUrl))
+        {
+            name += "-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(book.CoverUrl.Trim())))[..12].ToLowerInvariant();
+        }
+
         foreach (var invalid in Path.GetInvalidFileNameChars())
         {
             name = name.Replace(invalid, '-');
@@ -471,4 +482,15 @@ public sealed class CoverImageService : ICoverImageService, IDisposable
 
         return false;
     }
+}
+
+public static class CoverVersion
+{
+    /// <summary>
+    /// A short token from the fields that choose a book's cover. The gallery puts it in the
+    /// cover's address, so the kiosk browser's day-long image cache lets go of the old cover
+    /// as soon as a librarian changes the cover URL or ISBN.
+    /// </summary>
+    public static string For(Book book) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{book.Isbn}\n{book.CoverUrl}")))[..8].ToLowerInvariant();
 }

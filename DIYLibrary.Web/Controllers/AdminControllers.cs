@@ -242,6 +242,84 @@ public sealed class BooksController : Controller
         return RedirectToAction(nameof(Index));
     }
 
+    [HttpGet]
+    public async Task<IActionResult> Edit(long id, CancellationToken cancellationToken)
+    {
+        var book = await _books.GetByIdAsync(id, cancellationToken);
+        if (book is null)
+        {
+            return NotFound();
+        }
+
+        ViewData["BookStatus"] = book.Status;
+        return View(new BookForm
+        {
+            Title = book.Title,
+            Author = book.Author,
+            Isbn = book.Isbn,
+            CoverUrl = book.CoverUrl,
+            CopyNumber = book.CopyNumber
+        });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(long id, BookForm form, CancellationToken cancellationToken)
+    {
+        var book = await _books.GetByIdAsync(id, cancellationToken);
+        if (book is null)
+        {
+            return NotFound();
+        }
+
+        ViewData["BookStatus"] = book.Status;
+        if (!ModelState.IsValid)
+        {
+            return View(form);
+        }
+
+        // A saved cover that is unchanged stays acceptable, even when it is a stored
+        // file name that the form could not take as a new value.
+        var coverUnchanged = string.Equals(Blank(form.CoverUrl), Blank(book.CoverUrl), StringComparison.Ordinal);
+        if (!coverUnchanged && !CoverUrlPolicy.IsAcceptableForSave(form.CoverUrl, _options.Covers.AllowedHosts))
+        {
+            ModelState.AddModelError(nameof(form.CoverUrl), "Use an https cover URL on an allowed host, or leave it blank.");
+            return View(form);
+        }
+
+        if (await FindMemberBadgeClashAsync(form.Isbn, cancellationToken))
+        {
+            ModelState.AddModelError(nameof(form.Isbn), "A member's badge already uses that code. The kiosk would read it as their badge.");
+            return View(form);
+        }
+
+        var updated = new Book
+        {
+            Id = id,
+            Title = form.Title.Trim(),
+            Author = form.Author,
+            Isbn = form.Isbn,
+            CoverUrl = form.CoverUrl,
+            CopyNumber = form.CopyNumber,
+            Status = book.Status,
+            AddedAt = book.AddedAt
+        };
+        if (!await _books.UpdateAsync(updated, cancellationToken))
+        {
+            return NotFound();
+        }
+
+        await _events.AddAsync(LibraryEventType.BookUpdated, null, id, $"Edited \"{updated.Title}\".", _time.GetUtcNow(), cancellationToken);
+        TempData["Flash"] = $"Saved {updated.Title}.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    private static string? Blank(string? value)
+    {
+        var trimmed = value?.Trim();
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed;
+    }
+
     /// <summary>
     /// True when the ISBN matches a member's badge barcode.
     /// The kiosk checks members first, so such a book could never be scanned.

@@ -11,6 +11,7 @@ public interface IBookRepository
     Task<IReadOnlyList<Book>> FindAllByScanCodeAsync(string code, CancellationToken cancellationToken = default);
     Task<int> CountAsync(CancellationToken cancellationToken = default);
     Task<Book> InsertAsync(Book book, CancellationToken cancellationToken = default);
+    Task<bool> UpdateAsync(Book book, CancellationToken cancellationToken = default);
 }
 
 public sealed class BookRepository : IBookRepository
@@ -102,6 +103,29 @@ public sealed class BookRepository : IBookRepository
             book,
             cancellationToken: cancellationToken));
         return book;
+    }
+
+    /// <summary>
+    /// Saves the catalog fields a librarian can edit. Status and AddedAt are left alone:
+    /// loans own the status, and the added date is history.
+    /// </summary>
+    public async Task<bool> UpdateAsync(Book book, CancellationToken cancellationToken = default)
+    {
+        book.Title = book.Title.Trim();
+        book.Isbn = BlankToNull(book.Isbn);
+        book.Author = BlankToNull(book.Author);
+        book.CoverUrl = BlankToNull(book.CoverUrl);
+
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        var rows = await connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE Books
+            SET Isbn = @Isbn, Title = @Title, Author = @Author, CoverUrl = @CoverUrl, CopyNumber = @CopyNumber
+            WHERE Id = @Id
+            """,
+            book,
+            cancellationToken: cancellationToken));
+        return rows == 1;
     }
 
     private static string? BlankToNull(string? value)

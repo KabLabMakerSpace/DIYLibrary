@@ -194,6 +194,51 @@ public sealed class CoverImageServiceTests
     }
 
     [Fact]
+    public async Task A_changed_cover_url_fetches_the_new_cover_instead_of_reusing_the_old_one()
+    {
+        using var root = new TempContentRoot();
+        var handler = new StaticHandler(Jpeg());
+        var covers = Create(root, handler, new StaticLookup(PublicAddress));
+        var book = new Book { Id = 9, Title = "Cached", Isbn = "9780135957059", CoverUrl = "https://books.google.com/old" };
+        var edited = new Book { Id = 9, Title = "Cached", Isbn = "9780135957059", CoverUrl = "https://books.google.com/new" };
+        var otherCopy = new Book { Id = 10, Title = "Cached", Isbn = "9780135957059", CoverUrl = "https://books.google.com/old" };
+
+        Assert.NotNull(await covers.TryGetAsync(book));
+        Assert.NotNull(await covers.TryGetAsync(edited));
+        Assert.Equal(2, handler.Calls);
+
+        // A copy that still has the old URL reuses the old file.
+        Assert.NotNull(await covers.TryGetAsync(otherCopy));
+        Assert.Equal(2, handler.Calls);
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(root.Path, "data", "covers"), "*.cover.img").Length);
+    }
+
+    [Fact]
+    public async Task A_book_with_no_cover_url_keeps_the_plain_isbn_cache_name()
+    {
+        using var root = new TempContentRoot();
+        var handler = new StaticHandler(Jpeg());
+        var covers = Create(root, handler, new StaticLookup(PublicAddress));
+
+        Assert.NotNull(await covers.TryGetAsync(new Book { Id = 9, Title = "Cached", Isbn = "978-0-13-595705-9" }));
+
+        Assert.True(File.Exists(Path.Combine(root.Path, "data", "covers", "9780135957059.cover.img")));
+    }
+
+    [Fact]
+    public void Cover_version_changes_with_the_cover_url_or_isbn_only()
+    {
+        var book = new Book { Id = 1, Title = "A", Isbn = "9780135957059", CoverUrl = "https://books.google.com/a" };
+        var retitled = new Book { Id = 1, Title = "B", Isbn = book.Isbn, CoverUrl = book.CoverUrl };
+        var recovered = new Book { Id = 1, Title = "A", Isbn = book.Isbn, CoverUrl = "https://books.google.com/b" };
+        var reisbn = new Book { Id = 1, Title = "A", Isbn = "9780465050659", CoverUrl = book.CoverUrl };
+
+        Assert.Equal(CoverVersion.For(book), CoverVersion.For(retitled));
+        Assert.NotEqual(CoverVersion.For(book), CoverVersion.For(recovered));
+        Assert.NotEqual(CoverVersion.For(book), CoverVersion.For(reisbn));
+    }
+
+    [Fact]
     public async Task Disallowed_hosts_private_addresses_and_http_are_not_fetched()
     {
         using var root = new TempContentRoot();

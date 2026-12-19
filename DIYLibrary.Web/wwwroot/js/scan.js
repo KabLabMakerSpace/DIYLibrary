@@ -175,10 +175,10 @@
         var firstCard = cards[0];
         var cardGap = parseFloat(window.getComputedStyle(gallery).gap) || 0;
         var advance = firstCard.getBoundingClientRect().width + cardGap;
-        var nextLeft = gallery.scrollLeft + advance;
-        if (nextLeft + gallery.clientWidth >= gallery.scrollWidth - 2) {
-          nextLeft = 0;
-        }
+        var max = Math.max(0, gallery.scrollWidth - gallery.clientWidth);
+        // Stop at the end so the last covers and the repository card show for a
+        // full tick, then start over on the tick after.
+        var nextLeft = gallery.scrollLeft >= max - 2 ? 0 : Math.min(gallery.scrollLeft + advance, max);
         // Instant advance. A smooth scroll of decoded covers drops frames on a Pi.
         gallery.scrollTo({ left: nextLeft, behavior: "auto" });
       }, 4000);
