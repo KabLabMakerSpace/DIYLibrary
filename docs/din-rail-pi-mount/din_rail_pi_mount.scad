@@ -11,8 +11,8 @@
 // into the slot beside the latch and twist it, then tilt the mount off.
 //
 // The Pi screws onto four standoffs with M2.5 screws from the back of the plate
-// (the only hardware). With a HAT on the Pi, the screws go into the HAT's
-// standoffs instead of nuts.
+// and M2.5 nuts on top (the only hardware: M2.5 x 12 mm). With a HAT on the Pi,
+// the screws go into the HAT's standoffs instead of nuts (M2.5 x 14 mm).
 //
 // PRINTING: print the STL as exported, flat on the back of the plate. No
 // supports. The whole clip is one profile pulled straight up, so the latch

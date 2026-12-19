@@ -25,9 +25,9 @@ A fully 3D printable mount that snaps onto standard 35 mm (TS35) DIN rail and ho
 
 ## Hardware
 
-The only hardware is four M2.5 screws, put in from the back of the plate. The back has a 2 mm recess for each screw head.
+The only hardware is four M2.5 screws, put in from the back of the plate, plus four M2.5 nuts when there is no HAT. The back has a 2 mm recess for each screw head.
 
-- Pi on its own: M2.5 x 12 mm screws with M2.5 nuts on top of the Pi.
+- Pi on its own: four M2.5 x 12 mm screws and four M2.5 nuts on top of the Pi (the screw passes 3 mm of plate and 7 mm of standoff, less the 2 mm recess, then the 1.6 mm board and a 2 mm nut).
 - Pi with a HAT: the screws go into the HAT's female standoffs instead of nuts (M2.5 x 14 mm, so about 4 mm of thread goes into the standoff).
 - For a tall stack of HATs, a second mount can hold the top board. Print another one, turn it over so its standoffs face the stack, and screw it to the top HAT. Its latch is then on the other edge of the rail, which works the same.
 
