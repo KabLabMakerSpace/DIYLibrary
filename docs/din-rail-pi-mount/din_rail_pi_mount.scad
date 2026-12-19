@@ -176,4 +176,4 @@ module context() {
 }
 
 mount();
-if (show_context) context();
+if (show_context) %context();  // % = preview only, never in the STL
