@@ -56,7 +56,8 @@ public sealed class LibrarianAccessTests
             .BuildServiceProvider();
 
         Assert.Null(LibrarianCommand.Parse(["--add-librarian"]));
-        Assert.Null(LibrarianCommand.Parse(["--add-librarian", "not-a-card"]));
+        Assert.Null(LibrarianCommand.Parse(["--add-librarian", "   "]));
+        Assert.Null(LibrarianCommand.Parse(["--add-librarian", "two words"]));
 
         var promote = LibrarianCommand.Parse(["--add-librarian", "m-1001"])!;
         Assert.Equal(0, await promote.RunAsync(services, TextWriter.Null, TextWriter.Null));
@@ -74,6 +75,27 @@ public sealed class LibrarianAccessTests
         Assert.Equal("Hedy Lamarr", created.Name);
         Assert.True(created.IsLibrarian);
         Assert.Equal(2, await library.Members.CountActiveLibrariansAsync());
+
+        var plain = LibrarianCommand.Parse(["--add-librarian", "0042", "Katherine Johnson"])!;
+        Assert.Equal(0, await plain.RunAsync(services, TextWriter.Null, TextWriter.Null));
+        var plainCard = (await library.Members.GetByBadgeAsync("0042"))!;
+        Assert.True(plainCard.IsLibrarian);
+    }
+
+    [Fact]
+    public async Task A_badge_without_the_M_prefix_signs_in_a_librarian()
+    {
+        using var library = new TestLibrary();
+        var linus = await library.AddMemberAsync("Linus", "1234567");
+        var hedy = await library.AddMemberAsync("Hedy Lamarr", "lib42", librarian: true);
+        var authenticator = new LibrarianAuthenticator(library.Members);
+
+        var byBadge = await authenticator.FindLibrarianAsync(" LIB42 ");
+        Assert.NotNull(byBadge);
+        Assert.Equal(hedy.Id, byBadge.Id);
+
+        Assert.Null(await authenticator.FindLibrarianAsync(linus.BadgeBarcode));
+        Assert.Null(await authenticator.FindLibrarianAsync("9999999"));
     }
 
     [Fact]

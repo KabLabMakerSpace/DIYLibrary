@@ -11,6 +11,8 @@ public interface IMemberRepository
     Task<IReadOnlyList<Member>> ListAsync(CancellationToken cancellationToken = default);
     Task<int> CountAsync(CancellationToken cancellationToken = default);
     Task<Member> InsertAsync(Member member, CancellationToken cancellationToken = default);
+    /// <summary>Saves the name, badge barcode, email, phone and librarian flag of an existing member. Returns false when the member does not exist.</summary>
+    Task<bool> UpdateAsync(Member member, CancellationToken cancellationToken = default);
     Task SetActiveAsync(long id, bool isActive, CancellationToken cancellationToken = default);
     Task SetLibrarianAsync(long id, bool isLibrarian, CancellationToken cancellationToken = default);
     Task<int> CountActiveLibrariansAsync(CancellationToken cancellationToken = default);
@@ -74,6 +76,23 @@ public sealed class MemberRepository : IMemberRepository
             member,
             cancellationToken: cancellationToken));
         return member;
+    }
+
+    public async Task<bool> UpdateAsync(Member member, CancellationToken cancellationToken = default)
+    {
+        member.BadgeBarcode = ScanCodes.NormalizeMemberBadge(member.BadgeBarcode);
+        member.Email = BlankToNull(member.Email);
+        member.Phone = BlankToNull(member.Phone);
+        await using var connection = await _db.OpenAsync(cancellationToken);
+        var rows = await connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE Members
+            SET Name = @Name, BadgeBarcode = @BadgeBarcode, Email = @Email, Phone = @Phone, IsLibrarian = @IsLibrarian
+            WHERE Id = @Id
+            """,
+            member,
+            cancellationToken: cancellationToken));
+        return rows > 0;
     }
 
     public async Task SetActiveAsync(long id, bool isActive, CancellationToken cancellationToken = default)

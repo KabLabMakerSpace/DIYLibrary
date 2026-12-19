@@ -30,7 +30,10 @@
             @foreach (var member in Model)
             {
                 <tr>
-                    <td>@member.Name</td>
+                    <td>
+                        @member.Name
+                        <a class="ms-2 small" asp-action="Edit" asp-route-id="@member.Id">Edit</a>
+                    </td>
                     <td><code>@member.BadgeBarcode</code></td>
                     <td>@member.Email</td>
                     <td>@(member.IsActive ? "Active" : "Inactive")</td>

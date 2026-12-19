@@ -187,7 +187,7 @@ Librarians can mark other members as librarians from **Members**. To add the fir
 
 ```bash
 cd /opt/diylibrary
-sudo -u diylibrary ASPNETCORE_ENVIRONMENT=Production ./DIYLibrary.Web --add-librarian M-0001 "Full Name"
+sudo -u diylibrary ASPNETCORE_ENVIRONMENT=Production ./DIYLibrary.Web --add-librarian 0001 "Full Name"
 ```
 
 On a Pi installed with `deploy/pi`, run that from `/opt/diylibrary/current` instead. The steps are in [deploy/pi/README.md](deploy/pi/README.md).

@@ -96,7 +96,7 @@ public static class LibrarianSession
 }
 
 /// <summary>
-/// Command line: <c>DIYLibrary.Web --add-librarian M-0001 "Full Name"</c>.
+/// Command line: <c>DIYLibrary.Web --add-librarian 0001 "Full Name"</c>. The badge barcode can be any code, with or without M-.
 /// Flags an existing member as a librarian (and reactivates them), or creates the member when the badge is new.
 /// </summary>
 public sealed class LibrarianCommand
@@ -120,7 +120,7 @@ public sealed class LibrarianCommand
         }
 
         var badge = ScanCodes.Normalize(args[1]);
-        if (!ScanCodes.IsMemberBadge(badge))
+        if (!ScanCodes.IsValidMemberBadge(badge))
         {
             return null;
         }

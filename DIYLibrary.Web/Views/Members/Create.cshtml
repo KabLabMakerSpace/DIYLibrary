@@ -17,7 +17,8 @@
     </div>
     <div class="mb-3">
         <label class="form-label" asp-for="BadgeBarcode">@badgeName barcode</label>
-        <input class="form-control" asp-for="BadgeBarcode" placeholder="M-1003" autocomplete="off" />
+        <input class="form-control" asp-for="BadgeBarcode" placeholder="Scan the badge" autocomplete="off" />
+        <div class="form-text">Any barcode works. It doesn't need to start with M-.</div>
         <span class="text-danger" asp-validation-for="BadgeBarcode"></span>
     </div>
     <div class="mb-3">

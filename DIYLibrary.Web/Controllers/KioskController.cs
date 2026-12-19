@@ -128,7 +128,10 @@ public sealed class KioskController : Controller
 
         RememberScan(normalized);
 
-        if (ScanCodes.IsMemberBadge(normalized))
+        // A code with the old M- prefix is always a membership badge.
+        // Any other code is a badge when a member has it, and otherwise a book.
+        if (ScanCodes.IsMemberBadge(normalized)
+            || await _members.GetByBadgeAsync(normalized, cancellationToken) is not null)
         {
             return await FinishWithCardAsync(normalized, cancellationToken);
         }
@@ -313,7 +316,10 @@ public sealed class KioskController : Controller
         var matches = await _books.FindAllByScanCodeAsync(code, cancellationToken);
         if (matches.Count == 0)
         {
-            SetFlash("That barcode is not in the catalog.", "error");
+            // The code matched no member and no book. It may be a mistyped or guessed badge,
+            // so it counts toward the same lockout as an unknown M- badge.
+            _throttle.RecordFailure(AdminLoginThrottle.KeyFor(HttpContext), _time.GetUtcNow());
+            SetFlash("That badge or barcode is not in the catalog.", "error");
             return RedirectToAction(nameof(Checkout));
         }
 

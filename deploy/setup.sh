@@ -65,7 +65,7 @@ systemctl daemon-reload
 systemctl enable --now diylibrary.service
 echo "DIYLibrary is running. Kiosk URL: http://localhost:5000"
 echo "If no one is a librarian yet, add the first one by membership card:"
-echo "  cd ${INSTALL_DIR} && sudo -u diylibrary ASPNETCORE_ENVIRONMENT=Production ./DIYLibrary.Web --add-librarian M-0001 'Full Name'"
+echo "  cd ${INSTALL_DIR} && sudo -u diylibrary ASPNETCORE_ENVIRONMENT=Production ./DIYLibrary.Web --add-librarian 0001 'Full Name'"
 
 if [[ -n "${DESKTOP_USER}" && -d "/home/${DESKTOP_USER}" ]]; then
   AUTOSTART="/home/${DESKTOP_USER}/.config/autostart"

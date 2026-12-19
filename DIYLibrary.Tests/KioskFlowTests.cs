@@ -1,7 +1,10 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using DIYLibrary.Web.Data;
+using DIYLibrary.Web.Models;
 using DIYLibrary.Web.Services;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 
 namespace DIYLibrary.Tests;
@@ -29,7 +32,7 @@ public sealed class KioskFlowTests : IAsyncDisposable
         Assert.Equal("no-referrer", response.Headers.GetValues("Referrer-Policy").Single());
         Assert.False(response.Headers.Contains("Strict-Transport-Security"));
         Assert.Contains("Touch To Borrow", home, StringComparison.Ordinal);
-        Assert.Contains("Scan to visit the repository", home, StringComparison.Ordinal);
+        Assert.Contains("KabLabMakerSpace/DIYLibrary", home, StringComparison.Ordinal);
         Assert.Contains("<svg", home, StringComparison.Ordinal);
         Assert.Contains("Start", home, StringComparison.Ordinal);
         Assert.Contains(SampleCatalog.NormanTitle, home, StringComparison.Ordinal);
@@ -120,6 +123,36 @@ public sealed class KioskFlowTests : IAsyncDisposable
         var taken = await PostScanAsync(other, unknown, SampleCatalog.MakeIsbn);
         Assert.Contains("already checked out", taken, StringComparison.Ordinal);
         Assert.DoesNotContain("Book bag", taken, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Badges_without_the_M_prefix_borrow_and_open_the_librarian_menu()
+    {
+        var client = Client();
+        var home = await client.GetStringAsync("/Kiosk/Checkout");
+        var members = _factory.Services.GetRequiredService<IMemberRepository>();
+        await members.InsertAsync(new Member { Name = "Linus Torvalds", BadgeBarcode = "1234567", IsActive = true, CreatedAt = DateTimeOffset.UtcNow });
+        await members.InsertAsync(new Member { Name = "Hedy Lamarr", BadgeBarcode = "LIB42", IsActive = true, IsLibrarian = true, CreatedAt = DateTimeOffset.UtcNow });
+
+        var bag = await PostScanAsync(client, home, SampleCatalog.NormanIsbn);
+        Assert.Contains("Book bag", bag, StringComparison.Ordinal);
+
+        await Task.Delay(TimeSpan.FromMilliseconds(600));
+        var borrowed = await PostScanAsync(client, bag, "1234567");
+        Assert.Contains("Borrowed. Due", borrowed, StringComparison.Ordinal);
+        Assert.Contains(SampleCatalog.NormanTitle, borrowed, StringComparison.Ordinal);
+        Assert.DoesNotContain("aria-label=\"Librarian\"", borrowed, StringComparison.Ordinal);
+
+        var staff = Client();
+        var start = await staff.GetStringAsync("/Kiosk/Checkout");
+        var librarian = await PostScanAsync(staff, start, "lib42");
+        Assert.Contains("Hello, Hedy Lamarr. Librarian tools are open.", librarian, StringComparison.Ordinal);
+
+        var other = Client();
+        var otherStart = await other.GetStringAsync("/Kiosk/Checkout");
+        var oldCard = await PostScanAsync(other, otherStart, SampleCatalog.AdaBarcode);
+        Assert.Contains("Hello, ", oldCard, StringComparison.Ordinal);
+        Assert.DoesNotContain("not recognized", oldCard, StringComparison.Ordinal);
     }
 
     [Fact]

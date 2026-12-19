@@ -12,7 +12,7 @@ if (args.Length > 0 && string.Equals(args[0], LibrarianCommand.Flag, StringCompa
     librarianCommand = LibrarianCommand.Parse(args);
     if (librarianCommand is null)
     {
-        Console.Error.WriteLine($"Usage: DIYLibrary.Web {LibrarianCommand.Flag} <badge barcode starting with M-> [\"Full Name\"]");
+        Console.Error.WriteLine($"Usage: DIYLibrary.Web {LibrarianCommand.Flag} <badge barcode> [\"Full Name\"]");
         Environment.ExitCode = 1;
         return;
     }

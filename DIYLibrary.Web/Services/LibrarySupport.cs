@@ -7,13 +7,32 @@ namespace DIYLibrary.Web.Services;
 
 public static class ScanCodes
 {
+    /// <summary>
+    /// The prefix older membership badges were printed with. It is optional now:
+    /// a badge barcode can be any code, and a scan is matched against the Members table.
+    /// A scan that does start with M- is still always treated as a membership badge.
+    /// </summary>
     public const string MemberPrefix = "M-";
+
+    public const int MaxMemberBadgeLength = 64;
 
     public static string Normalize(string? code) => (code ?? "").Trim();
 
+    /// <summary>True when the code carries the old M- prefix, so it can only be a membership badge.</summary>
     public static bool IsMemberBadge(string code) =>
         code.StartsWith(MemberPrefix, StringComparison.OrdinalIgnoreCase)
         && code.Length > MemberPrefix.Length;
+
+    /// <summary>
+    /// A membership badge barcode is any code of 1 to 64 characters with no spaces in it.
+    /// The M- prefix is allowed but not required.
+    /// </summary>
+    public static bool IsValidMemberBadge(string? code)
+    {
+        var normalized = Normalize(code);
+        return normalized.Length is > 0 and <= MaxMemberBadgeLength
+            && !normalized.Any(char.IsWhiteSpace);
+    }
 
     public static string NormalizeMemberBadge(string code) => Normalize(code).ToUpperInvariant();
 }

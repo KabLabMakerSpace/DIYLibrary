@@ -162,7 +162,7 @@ public sealed class LibrarianAuthenticator : ILibrarianAuthenticator
     public async Task<Member?> FindLibrarianAsync(string badgeBarcode, CancellationToken cancellationToken = default)
     {
         var code = ScanCodes.Normalize(badgeBarcode);
-        if (!ScanCodes.IsMemberBadge(code))
+        if (!ScanCodes.IsValidMemberBadge(code))
         {
             return null;
         }
