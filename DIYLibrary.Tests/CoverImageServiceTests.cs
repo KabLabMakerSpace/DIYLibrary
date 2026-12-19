@@ -194,6 +194,38 @@ public sealed class CoverImageServiceTests
     }
 
     [Fact]
+    public async Task Forgetting_a_book_drops_its_cached_cover_so_the_next_read_fetches_again()
+    {
+        using var root = new TempContentRoot();
+        var handler = new StaticHandler(Jpeg());
+        var covers = Create(root, handler, new StaticLookup(PublicAddress));
+        var book = new Book { Id = 9, Title = "Cached", Isbn = "9780135957059" };
+
+        Assert.NotNull(await covers.TryGetAsync(book));
+        var cached = Path.Combine(root.Path, "data", "covers", "9780135957059.cover.img");
+        Assert.True(File.Exists(cached));
+
+        covers.Forget(book);
+        Assert.False(File.Exists(cached));
+
+        Assert.NotNull(await covers.TryGetAsync(book));
+        Assert.Equal(2, handler.Calls);
+    }
+
+    [Fact]
+    public void Cover_version_changes_with_the_cover_url_or_isbn_only()
+    {
+        var book = new Book { Id = 1, Title = "A", Isbn = "9780135957059", CoverUrl = "https://books.google.com/a" };
+        var retitled = new Book { Id = 1, Title = "B", Isbn = book.Isbn, CoverUrl = book.CoverUrl };
+        var recovered = new Book { Id = 1, Title = "A", Isbn = book.Isbn, CoverUrl = "https://books.google.com/b" };
+        var reisbn = new Book { Id = 1, Title = "A", Isbn = "9780465050659", CoverUrl = book.CoverUrl };
+
+        Assert.Equal(CoverVersion.For(book), CoverVersion.For(retitled));
+        Assert.NotEqual(CoverVersion.For(book), CoverVersion.For(recovered));
+        Assert.NotEqual(CoverVersion.For(book), CoverVersion.For(reisbn));
+    }
+
+    [Fact]
     public async Task Disallowed_hosts_private_addresses_and_http_are_not_fetched()
     {
         using var root = new TempContentRoot();

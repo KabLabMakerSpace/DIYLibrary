@@ -26,7 +26,7 @@
         {
             var book = Model.Books[i];
             <div class="gallery-card">
-                <img src="@Url.Action("Cover", "Kiosk", new { id = book.Id })"
+                <img src="@Url.Action("Cover", "Kiosk", new { id = book.Id, v = CoverVersion.For(book) })"
                      alt="@book.Title"
                      width="224"
                      height="336"

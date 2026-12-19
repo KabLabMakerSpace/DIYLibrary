@@ -1,0 +1,45 @@
+@model BookForm
+@{
+    ViewData["Title"] = "Edit book";
+}
+
+<h1 class="mb-3">Edit book</h1>
+@if (ViewData["BookStatus"] is string status)
+{
+    <p class="mb-3">Status: @status. Checking out and returning the copy changes this, not the form.</p>
+}
+
+<form method="post">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+    <div class="mb-3">
+        <label class="form-label" asp-for="Title"></label>
+        <input class="form-control" asp-for="Title" />
+        <span class="text-danger" asp-validation-for="Title"></span>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" asp-for="Author"></label>
+        <input class="form-control" asp-for="Author" />
+        <span class="text-danger" asp-validation-for="Author"></span>
+    </div>
+    <div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label" asp-for="Isbn"></label>
+            <input class="form-control" asp-for="Isbn" autocomplete="off" />
+            <span class="text-danger" asp-validation-for="Isbn"></span>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label" asp-for="CopyNumber"></label>
+            <input class="form-control" asp-for="CopyNumber" />
+            <span class="text-danger" asp-validation-for="CopyNumber"></span>
+        </div>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" asp-for="CoverUrl"></label>
+        <input class="form-control" asp-for="CoverUrl" placeholder="https://books.google.com/books/content?id=..." />
+        <div class="form-text">Leave it blank to look the cover up by ISBN.</div>
+        <span class="text-danger" asp-validation-for="CoverUrl"></span>
+    </div>
+    <button class="btn btn-warning rounded-3 fw-bold border border-white border-2" type="submit">Save changes</button>
+    <a class="btn btn-link" asp-action="Index">Cancel</a>
+</form>

@@ -97,8 +97,18 @@ public sealed class MemberBarcodeTests
             library.Members,
             new EventRepository(library.Db),
             new OpenLibraryClient(NullLogger<OpenLibraryClient>.Instance),
+            new NullCovers(),
             Options.Create(new LibraryOptions()),
             library.Clock);
+
+    private sealed class NullCovers : ICoverImageService
+    {
+        public Task<byte[]?> TryGetAsync(Book book, CancellationToken cancellationToken = default) => Task.FromResult<byte[]?>(null);
+
+        public void Forget(Book book)
+        {
+        }
+    }
 
     private sealed class NullTempDataProvider : Microsoft.AspNetCore.Mvc.ViewFeatures.ITempDataProvider
     {

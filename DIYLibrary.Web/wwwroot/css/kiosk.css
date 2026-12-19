@@ -113,7 +113,10 @@ body.kiosk {
 }
 
 .gallery-card {
-  flex: 0 0 14rem;
+  /* Each cover takes half the row, so two covers show at a time. The gap
+     between them comes out of the two halves so the pair fits exactly. */
+  flex: 0 0 calc((100% - 1.25rem) / 2);
+  min-width: 0;
 }
 
 .cover-grid img,
@@ -158,10 +161,6 @@ input:focus-visible {
   .kiosk-dock .form-control,
   .kiosk-dock .btn {
     min-height: 64px;
-  }
-
-  .gallery-card {
-    flex-basis: 11rem;
   }
 }
 

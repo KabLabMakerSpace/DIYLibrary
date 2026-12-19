@@ -174,6 +174,7 @@ public sealed class BooksController : Controller
     private readonly IMemberRepository _members;
     private readonly IEventRepository _events;
     private readonly IOpenLibraryClient _openLibrary;
+    private readonly ICoverImageService _covers;
     private readonly LibraryOptions _options;
     private readonly TimeProvider _time;
 
@@ -182,6 +183,7 @@ public sealed class BooksController : Controller
         IMemberRepository members,
         IEventRepository events,
         IOpenLibraryClient openLibrary,
+        ICoverImageService covers,
         IOptions<LibraryOptions> options,
         TimeProvider time)
     {
@@ -189,6 +191,7 @@ public sealed class BooksController : Controller
         _members = members;
         _events = events;
         _openLibrary = openLibrary;
+        _covers = covers;
         _options = options.Value;
         _time = time;
     }
@@ -240,6 +243,91 @@ public sealed class BooksController : Controller
         await _events.AddAsync(LibraryEventType.BookCreated, null, book.Id, $"Added \"{book.Title}\".", _time.GetUtcNow(), cancellationToken);
         TempData["Flash"] = $"Added {book.Title}.";
         return RedirectToAction(nameof(Index));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Edit(long id, CancellationToken cancellationToken)
+    {
+        var book = await _books.GetByIdAsync(id, cancellationToken);
+        if (book is null)
+        {
+            return NotFound();
+        }
+
+        ViewData["BookStatus"] = book.Status;
+        return View(new BookForm
+        {
+            Title = book.Title,
+            Author = book.Author,
+            Isbn = book.Isbn,
+            CoverUrl = book.CoverUrl,
+            CopyNumber = book.CopyNumber
+        });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(long id, BookForm form, CancellationToken cancellationToken)
+    {
+        var book = await _books.GetByIdAsync(id, cancellationToken);
+        if (book is null)
+        {
+            return NotFound();
+        }
+
+        ViewData["BookStatus"] = book.Status;
+        if (!ModelState.IsValid)
+        {
+            return View(form);
+        }
+
+        // A saved cover that is unchanged stays acceptable, even when it is a stored
+        // file name that the form could not take as a new value.
+        var coverUnchanged = string.Equals(Blank(form.CoverUrl), Blank(book.CoverUrl), StringComparison.Ordinal);
+        if (!coverUnchanged && !CoverUrlPolicy.IsAcceptableForSave(form.CoverUrl, _options.Covers.AllowedHosts))
+        {
+            ModelState.AddModelError(nameof(form.CoverUrl), "Use an https cover URL on an allowed host, or leave it blank.");
+            return View(form);
+        }
+
+        if (await FindMemberBadgeClashAsync(form.Isbn, cancellationToken))
+        {
+            ModelState.AddModelError(nameof(form.Isbn), "A member's badge already uses that code. The kiosk would read it as their badge.");
+            return View(form);
+        }
+
+        var updated = new Book
+        {
+            Id = id,
+            Title = form.Title.Trim(),
+            Author = form.Author,
+            Isbn = form.Isbn,
+            CoverUrl = form.CoverUrl,
+            CopyNumber = form.CopyNumber,
+            Status = book.Status,
+            AddedAt = book.AddedAt
+        };
+        if (!await _books.UpdateAsync(updated, cancellationToken))
+        {
+            return NotFound();
+        }
+
+        if (!string.Equals(updated.Isbn, book.Isbn, StringComparison.Ordinal)
+            || !string.Equals(updated.CoverUrl, book.CoverUrl, StringComparison.Ordinal))
+        {
+            _covers.Forget(book);
+            _covers.Forget(updated);
+        }
+
+        await _events.AddAsync(LibraryEventType.BookUpdated, null, id, $"Edited \"{updated.Title}\".", _time.GetUtcNow(), cancellationToken);
+        TempData["Flash"] = $"Saved {updated.Title}.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    private static string? Blank(string? value)
+    {
+        var trimmed = value?.Trim();
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed;
     }
 
     /// <summary>

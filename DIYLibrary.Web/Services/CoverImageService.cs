@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 using DIYLibrary.Web.Models;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -10,6 +11,11 @@ namespace DIYLibrary.Web.Services;
 public interface ICoverImageService
 {
     Task<byte[]?> TryGetAsync(Book book, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Drops the cached cover for a book, so a changed cover URL or ISBN is fetched again.
+    /// </summary>
+    void Forget(Book book);
 }
 
 public sealed class CoverImageService : ICoverImageService, IDisposable
@@ -109,6 +115,42 @@ public sealed class CoverImageService : ICoverImageService, IDisposable
         }
 
         return null;
+    }
+
+    public void Forget(Book book)
+    {
+        var cachePath = CachePath(book);
+        _memory.Remove(cachePath);
+        try
+        {
+            if (File.Exists(cachePath))
+            {
+                File.Delete(cachePath);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogInformation(ex, "Could not remove the cached cover for book {BookId}.", book.Id);
+        }
+
+        lock (_gate)
+        {
+            if (!string.IsNullOrWhiteSpace(book.CoverUrl))
+            {
+                _misses.Remove(book.CoverUrl);
+            }
+
+            if (GoogleBooksCovers.DirectIsbnCoverUrl(book.Isbn) is { } direct)
+            {
+                _misses.Remove(direct);
+            }
+
+            var isbn = IsbnDigits(book.Isbn);
+            if (isbn.Length > 0)
+            {
+                _misses.Remove("isbn:" + isbn);
+            }
+        }
     }
 
     public void Dispose()
@@ -471,4 +513,15 @@ public sealed class CoverImageService : ICoverImageService, IDisposable
 
         return false;
     }
+}
+
+public static class CoverVersion
+{
+    /// <summary>
+    /// A short token from the fields that choose a book's cover. The gallery puts it in the
+    /// cover's address, so the kiosk browser's day-long image cache lets go of the old cover
+    /// as soon as a librarian changes the cover URL or ISBN.
+    /// </summary>
+    public static string For(Book book) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{book.Isbn}\n{book.CoverUrl}")))[..8].ToLowerInvariant();
 }
