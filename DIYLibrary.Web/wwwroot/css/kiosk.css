@@ -112,11 +112,40 @@ body.kiosk {
   display: none;
 }
 
+/* On the home screen the cover row fills the height left under the Start
+   button, and is a size container so a card can be sized from that height. */
+.kiosk-home {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.kiosk-home > * {
+  flex: 0 0 auto;
+}
+
+.kiosk-home > .cover-grid {
+  flex: 1 1 0;
+  min-height: 0;
+  align-self: stretch;
+  container-type: size;
+}
+
 .gallery-card {
   /* Each cover takes half the row, so two covers show at a time. The gap
      between them comes out of the two halves so the pair fits exactly. */
   flex: 0 0 calc((100% - 1.25rem) / 2);
   min-width: 0;
+}
+
+@supports (width: 1cqh) {
+  .kiosk-home .gallery-card {
+    /* Half the row, unless a 2:3 cover that wide would be taller than the
+       row. On a landscape screen the card shrinks to fit the height, with
+       about 5.5rem kept for the title and author under it, but never below
+       8rem so a cover stays readable. */
+    flex-basis: clamp(8rem, calc((100cqh - 5.5rem) * 2 / 3), calc((100cqw - 1.25rem) / 2));
+  }
 }
 
 .cover-grid img,

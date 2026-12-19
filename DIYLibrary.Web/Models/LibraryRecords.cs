@@ -164,6 +164,7 @@ public sealed class CheckoutLine
     public string Title { get; set; } = "";
     public string? Author { get; set; }
     public string? CoverUrl { get; set; }
+    public string? CoverVersion { get; set; }
     public DateTimeOffset DueAt { get; set; }
 }
 
@@ -180,6 +181,7 @@ public sealed class KioskViewModel
     public string? ConfirmAuthor { get; set; }
     public string? ConfirmCover { get; set; }
     public long? ConfirmBookId { get; set; }
+    public string? ConfirmCoverVersion { get; set; }
     public DateTimeOffset? ConfirmDue { get; set; }
     public bool CanUndo { get; set; }
     public int TimeoutSeconds { get; set; } = 30;

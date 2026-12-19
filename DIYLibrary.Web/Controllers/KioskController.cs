@@ -382,6 +382,7 @@ public sealed class KioskController : Controller
             ConfirmBookId = long.TryParse(TempData["ConfirmBookId"] as string, NumberStyles.None, CultureInfo.InvariantCulture, out var confirmBookId)
                 ? confirmBookId
                 : null,
+            ConfirmCoverVersion = TempData["ConfirmCoverVersion"] as string,
             CanUndo = !string.IsNullOrEmpty(HttpContext.Session.GetString(KioskSession.Undo)),
             Bag = await LoadBagAsync(cancellationToken),
             ConfirmLines = ReadConfirmLines()
@@ -432,6 +433,7 @@ public sealed class KioskController : Controller
         {
             TempData["ConfirmCover"] = result.Book.CoverUrl;
             TempData["ConfirmBookId"] = result.Book.Id.ToString(CultureInfo.InvariantCulture);
+            TempData["ConfirmCoverVersion"] = CoverVersion.For(result.Book);
         }
 
         if (result.Action == LoanAction.Borrowed)
@@ -460,6 +462,7 @@ public sealed class KioskController : Controller
                 Author = item.Book.Author,
                 BookId = item.Book!.Id,
                 CoverUrl = CoverUrls.IsHttps(item.Book.CoverUrl) ? item.Book.CoverUrl : null,
+                CoverVersion = CoverVersion.For(item.Book),
                 DueAt = item.Loan!.DueAt
             })
             .ToList();
@@ -471,6 +474,7 @@ public sealed class KioskController : Controller
             TempData["ConfirmAuthor"] = lines[0].Author;
             TempData["ConfirmCover"] = lines[0].CoverUrl;
             TempData["ConfirmBookId"] = lines[0].BookId.ToString(CultureInfo.InvariantCulture);
+            TempData["ConfirmCoverVersion"] = lines[0].CoverVersion;
             TempData["ConfirmDue"] = lines[0].DueAt.ToString("O", CultureInfo.InvariantCulture);
         }
 

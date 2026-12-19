@@ -45,7 +45,7 @@
                         <div class="d-flex gap-3 align-items-center mb-3">
                             @if (CoverUrls.IsHttps(line.CoverUrl))
                             {
-                                <img class="confirm-cover rounded" src="@(line.BookId > 0 ? Url.Action("Cover", "Kiosk", new { id = line.BookId }) : line.CoverUrl)" alt="" width="72" height="108" decoding="async" />
+                                <img class="confirm-cover rounded" src="@(line.BookId > 0 ? Url.Action("Cover", "Kiosk", new { id = line.BookId, v = line.CoverVersion }) : line.CoverUrl)" alt="" width="72" height="108" decoding="async" />
                             }
                             <div>
                                 <p class="fs-3 fw-bold mb-0">@line.Title</p>
@@ -64,7 +64,7 @@
                 <div class="d-flex gap-3 align-items-center text-dark mb-3">
                     @if (CoverUrls.IsHttps(Model.ConfirmCover))
                     {
-                        <img class="confirm-cover rounded" src="@(Model.ConfirmBookId is long coverId and > 0 ? Url.Action("Cover", "Kiosk", new { id = coverId }) : Model.ConfirmCover)" alt="" width="72" height="108" decoding="async" />
+                        <img class="confirm-cover rounded" src="@(Model.ConfirmBookId is long coverId and > 0 ? Url.Action("Cover", "Kiosk", new { id = coverId, v = Model.ConfirmCoverVersion }) : Model.ConfirmCover)" alt="" width="72" height="108" decoding="async" />
                     }
                     <div>
                         <p class="fs-3 fw-bold mb-0">@Model.ConfirmTitle</p>
