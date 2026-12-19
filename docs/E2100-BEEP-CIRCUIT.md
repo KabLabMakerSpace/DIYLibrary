@@ -31,18 +31,18 @@ This is the easy path. Nothing to solder. Use a passive buzzer breakout rated **
 `VCC` on the module powers the buzzer. It is a separate rail from the engine. A 5 V feed on that pin can stay there. It must stay off the engine's pin 2. Power for the engine itself is in [E2100-FPC.md](E2100-FPC.md#power). Tie the module ground, the engine ground, and the ground of whichever rail feeds `VCC` together.
 
 ```
-  Mini E2100 (12-pin FPC)          Passive buzzer module
-  +---------------------+          +-------------------+
-  | pin 2  3.3V  <------+-- 3.3V   |                   |
-  |                     |          |                   |
-  | pin 9  BPR  --------+--------->| SIG (or I/O)      |
-  |                     |          |                   |
-  | pin 3  GND  --------+----+---->| GND               |
-  +---------------------+    |     |                   |
-                             |  +->| VCC (3.3V or 5V)  |
-                             |  |  +-------------------+
-                             |  |
-              supply GND ----+  +---- 3.3V (or 5V buzzer rail)
+  Mini E2100 (12-pin FPC)              Passive buzzer module
+  +-----------------------+            +-------------------+
+  | pin 9  BPR            |----------->| SIG (or I/O)      |
+  |                       |            |                   |
+  | pin 3  GND            |-----+----->| GND               |
+  |                       |     |      |                   |
+  | pin 2  3.3V           |<-+  |  +-->| VCC (3.3V or 5V)  |
+  +-----------------------+  |  |  |   +-------------------+
+                             |  |  |
+           engine 3.3V ------+  |  +--- 3.3V (or 5V buzzer rail)
+                                |
+           supply GND ----------+
 ```
 
 ## Option 2: discrete transistor driver
