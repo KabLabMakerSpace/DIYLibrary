@@ -2,9 +2,9 @@
 
 A 3D printable mount that holds the Mini E2100 scan engine on top of the kiosk's 7" DSI touch screen, with the screen in portrait.
 
-![The mount on the short top edge of the screen, seen from the back, with the two screw holes](e2100_mount_preview.png)
+![The mount on the short top edge of the screen, seen from the back: the scanner sits in the open back of the cradle with its ribbon coming off near the left end, and the two screw holes are in the back plate](e2100_mount_preview.png)
 
-![The mount from the front, with the scanner tilted down 45 degrees](e2100_mount_preview_front.png)
+![The mount from the front: the scanner window looks out through a frame that points down 45 degrees](e2100_mount_preview_front.png)
 
 ## Files
 
@@ -14,12 +14,15 @@ A 3D printable mount that holds the Mini E2100 scan engine on top of the kiosk's
 ## How it fits
 
 - A 100 mm bar sits on the short top edge of the screen. It screws into the two threaded mounting points on the back of the screen at that end, with M2.5 x 6 mm screws from behind.
-- The scanner drops into a cradle from the front. It points down 45 degrees (`tilt`). Two side lips and a 1 mm sill hold it in.
-- The FPC ribbon leaves through a slot in the back of the cradle and goes down behind the screen. See [E2100-FPC.md](../E2100-FPC.md) for the wiring.
+- The cradle on top points the scanner's window forward and down 45 degrees (`tilt`), toward a card or book held in front of the screen.
+- The cradle is open at the back. Drop the scanner in from behind, **window first**, with the side that has the FPC connector facing you. It slides down onto a frame (two side lips, a 1 mm sill and a 1 mm top lip) and gravity holds it there. A roof covers the top, so the scanner can only sit with its window pointing down.
+- The FPC ribbon leaves through the open back, wherever the connector sits. On this module the connector is near the left end (as you face the screen), and nothing is in its way. Run the ribbon over the back of the bar and down behind the screen. See [E2100-FPC.md](../E2100-FPC.md) for the wiring.
+
+The earlier version (v3) was open on top with a cable slot in the centre of the back wall. Its pocket was almost square, so the scanner fitted window-up just as easily, which aimed it 45 degrees up.
 
 ## Printing
 
-Print the STL as it is laid out, flat on its back plate. It needs no supports. PLA or PETG, 0.2 mm layers, 3 or more walls, 20% infill or more.
+Print the STL as it is laid out, flat on its back plate. It needs no supports: the roof and the window frame overhang at 45 degrees. PLA or PETG, 0.2 mm layers, 3 or more walls, 20% infill or more.
 
 ## Measure before printing
 
