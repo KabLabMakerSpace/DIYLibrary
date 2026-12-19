@@ -194,22 +194,35 @@ public sealed class CoverImageServiceTests
     }
 
     [Fact]
-    public async Task Forgetting_a_book_drops_its_cached_cover_so_the_next_read_fetches_again()
+    public async Task A_changed_cover_url_fetches_the_new_cover_instead_of_reusing_the_old_one()
     {
         using var root = new TempContentRoot();
         var handler = new StaticHandler(Jpeg());
         var covers = Create(root, handler, new StaticLookup(PublicAddress));
-        var book = new Book { Id = 9, Title = "Cached", Isbn = "9780135957059" };
+        var book = new Book { Id = 9, Title = "Cached", Isbn = "9780135957059", CoverUrl = "https://books.google.com/old" };
+        var edited = new Book { Id = 9, Title = "Cached", Isbn = "9780135957059", CoverUrl = "https://books.google.com/new" };
+        var otherCopy = new Book { Id = 10, Title = "Cached", Isbn = "9780135957059", CoverUrl = "https://books.google.com/old" };
 
         Assert.NotNull(await covers.TryGetAsync(book));
-        var cached = Path.Combine(root.Path, "data", "covers", "9780135957059.cover.img");
-        Assert.True(File.Exists(cached));
-
-        covers.Forget(book);
-        Assert.False(File.Exists(cached));
-
-        Assert.NotNull(await covers.TryGetAsync(book));
+        Assert.NotNull(await covers.TryGetAsync(edited));
         Assert.Equal(2, handler.Calls);
+
+        // A copy that still has the old URL reuses the old file.
+        Assert.NotNull(await covers.TryGetAsync(otherCopy));
+        Assert.Equal(2, handler.Calls);
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(root.Path, "data", "covers"), "*.cover.img").Length);
+    }
+
+    [Fact]
+    public async Task A_book_with_no_cover_url_keeps_the_plain_isbn_cache_name()
+    {
+        using var root = new TempContentRoot();
+        var handler = new StaticHandler(Jpeg());
+        var covers = Create(root, handler, new StaticLookup(PublicAddress));
+
+        Assert.NotNull(await covers.TryGetAsync(new Book { Id = 9, Title = "Cached", Isbn = "978-0-13-595705-9" }));
+
+        Assert.True(File.Exists(Path.Combine(root.Path, "data", "covers", "9780135957059.cover.img")));
     }
 
     [Fact]

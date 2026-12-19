@@ -174,7 +174,6 @@ public sealed class BooksController : Controller
     private readonly IMemberRepository _members;
     private readonly IEventRepository _events;
     private readonly IOpenLibraryClient _openLibrary;
-    private readonly ICoverImageService _covers;
     private readonly LibraryOptions _options;
     private readonly TimeProvider _time;
 
@@ -183,7 +182,6 @@ public sealed class BooksController : Controller
         IMemberRepository members,
         IEventRepository events,
         IOpenLibraryClient openLibrary,
-        ICoverImageService covers,
         IOptions<LibraryOptions> options,
         TimeProvider time)
     {
@@ -191,7 +189,6 @@ public sealed class BooksController : Controller
         _members = members;
         _events = events;
         _openLibrary = openLibrary;
-        _covers = covers;
         _options = options.Value;
         _time = time;
     }
@@ -310,13 +307,6 @@ public sealed class BooksController : Controller
         if (!await _books.UpdateAsync(updated, cancellationToken))
         {
             return NotFound();
-        }
-
-        if (!string.Equals(updated.Isbn, book.Isbn, StringComparison.Ordinal)
-            || !string.Equals(updated.CoverUrl, book.CoverUrl, StringComparison.Ordinal))
-        {
-            _covers.Forget(book);
-            _covers.Forget(updated);
         }
 
         await _events.AddAsync(LibraryEventType.BookUpdated, null, id, $"Edited \"{updated.Title}\".", _time.GetUtcNow(), cancellationToken);

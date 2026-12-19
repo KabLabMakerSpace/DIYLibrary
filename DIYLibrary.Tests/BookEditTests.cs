@@ -23,8 +23,7 @@ public sealed class BookEditTests
         var ada = await library.AddMemberAsync("Ada", "M-1001");
         await library.Loans.CheckoutBagAsync(ada.Id, [book.Id]);
 
-        var covers = new RecordingCovers();
-        var result = await Controller(library, covers).Edit(book.Id, new BookForm
+        var result = await Controller(library).Edit(book.Id, new BookForm
         {
             Title = "  The Design of Everyday Things  ",
             Author = "Don Norman",
@@ -42,24 +41,6 @@ public sealed class BookEditTests
         Assert.Equal("https://books.google.com/books/content?id=abc", saved.CoverUrl);
         Assert.Equal(BookStatus.OnLoan, saved.Status);
         Assert.Equal(book.AddedAt, saved.AddedAt);
-
-        // The ISBN and cover changed, so the old and new cached covers are dropped.
-        Assert.Contains(covers.Forgotten, forgotten => forgotten.Isbn == "978-0-465-05065-9");
-        Assert.Contains(covers.Forgotten, forgotten => forgotten.Isbn == "9780465050659");
-    }
-
-    [Fact]
-    public async Task Changing_only_the_title_keeps_the_cached_cover()
-    {
-        using var library = new TestLibrary();
-        var book = await library.AddBookAsync("Old title", "9780135957059");
-
-        var covers = new RecordingCovers();
-        var result = await Controller(library, covers).Edit(book.Id, new BookForm { Title = "New title", Isbn = "9780135957059", CopyNumber = 1 }, CancellationToken.None);
-
-        Assert.IsType<RedirectToActionResult>(result);
-        Assert.Equal("New title", (await library.Books.GetByIdAsync(book.Id))!.Title);
-        Assert.Empty(covers.Forgotten);
     }
 
     [Fact]
@@ -177,13 +158,12 @@ public sealed class BookEditTests
             method => method.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute), true).Length > 0);
     }
 
-    private static BooksController Controller(TestLibrary library, ICoverImageService? covers = null) =>
+    private static BooksController Controller(TestLibrary library) =>
         new(
             library.Books,
             library.Members,
             new EventRepository(library.Db),
             new OpenLibraryClient(NullLogger<OpenLibraryClient>.Instance),
-            covers ?? new RecordingCovers(),
             Options.Create(new LibraryOptions()),
             library.Clock)
         {
@@ -191,15 +171,6 @@ public sealed class BookEditTests
                 new Microsoft.AspNetCore.Http.DefaultHttpContext(),
                 new NullTempDataProvider())
         };
-
-    private sealed class RecordingCovers : ICoverImageService
-    {
-        public List<Book> Forgotten { get; } = [];
-
-        public Task<byte[]?> TryGetAsync(Book book, CancellationToken cancellationToken = default) => Task.FromResult<byte[]?>(null);
-
-        public void Forget(Book book) => Forgotten.Add(book);
-    }
 
     private sealed class NullTempDataProvider : Microsoft.AspNetCore.Mvc.ViewFeatures.ITempDataProvider
     {

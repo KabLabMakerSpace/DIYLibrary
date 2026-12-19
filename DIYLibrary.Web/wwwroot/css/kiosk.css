@@ -127,6 +127,9 @@ body.kiosk {
 
 .cover-grid img {
   width: 100%;
+  /* The img tag's height attribute is only a layout hint. Without auto the
+     cover keeps that height while the width follows the half-row card. */
+  height: auto;
   aspect-ratio: 2 / 3;
   object-fit: cover;
   border-radius: 16px;
