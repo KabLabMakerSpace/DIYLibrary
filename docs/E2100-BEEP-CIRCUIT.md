@@ -2,7 +2,7 @@
 
 Pin 9 (`BPR`) on the Mini E2100's 12-pin, 0.5 mm FPC is the beep output. On the DIYLibrary kiosk the engine reads membership cards and book ISBNs. This page is how to turn that pin into a beep you can hear: what the signal is, two ways to drive a passive buzzer, and the setup barcodes that change the tone.
 
-Seating the cable, the full pinout, and the 3.3 V power rule are in [E2100-FPC.md](E2100-FPC.md). ArduShop's examples that already include a passive buzzer module are in [E2100-ARDUSHOP-REFERENCE.md](E2100-ARDUSHOP-REFERENCE.md). The kiosk page also plays a short tone in the browser after a scan; that path is in the [design notes](DESIGN.md). The circuit here is the engine's own buzzer, and it sounds whether or not that page is open.
+Seating the cable, the full pinout, and the 3.3 V power rule are in [E2100-FPC.md](E2100-FPC.md). ArduShop's examples that already include a passive buzzer module are in [E2100-ARDUSHOP-REFERENCE.md](E2100-ARDUSHOP-REFERENCE.md). The kiosk page also plays a short tone in the browser after a scan; that path is in the [design notes](DESIGN.md). The circuit here is the engine's own buzzer, and it sounds whether or not that page is open. Switching pin 12 so the Pi can enable and disable capture is in [E2100-TRIGGER-CIRCUIT.md](E2100-TRIGGER-CIRCUIT.md).
 
 ## Signal
 
@@ -114,7 +114,7 @@ After a change, power-cycle the module and trigger one scan before judging the n
 
 ## Troubleshooting
 
-Work with the supply unplugged while you move wires, then power the engine from 3.3 V and pull pin 12 (`TRIG`) to pin 3 to force one decode.
+Work with the supply unplugged while you move wires, then power the engine from 3.3 V and pull pin 12 (`TRIG`) to pin 3 to force one decode. A Pi transistor driver for that pin is in [E2100-TRIGGER-CIRCUIT.md](E2100-TRIGGER-CIRCUIT.md).
 
 **No sound**
 
@@ -135,5 +135,6 @@ Work with the supply unplugged while you move wires, then power the engine from 
 
 - [E2100 Barcode Reading Engine User Manual V1.1.1](E2100-USER-MANUAL-V1.1.1.pdf). Sound settings, printed pages 9–11 (file pages 22–24). Setup mode is **Startup settings** / **Exit Settings** on printed page 7.
 - [E2100-FPC.md](E2100-FPC.md). Cable, pinout, and the 3.3 V supply for pin 2.
+- [E2100-TRIGGER-CIRCUIT.md](E2100-TRIGGER-CIRCUIT.md). Raspberry Pi switching of pin 12 `TRIG`.
 - [E2100-ARDUSHOP-REFERENCE.md](E2100-ARDUSHOP-REFERENCE.md). Product pinout, and the passive buzzer module (`DIHMTD_Buzz-pasiv`) wired to pin 9 in both connection examples.
 - [DESIGN.md](DESIGN.md). Kiosk hardware, and the browser tone the scan page plays on its own.

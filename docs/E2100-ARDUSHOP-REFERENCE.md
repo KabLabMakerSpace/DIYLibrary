@@ -46,6 +46,8 @@ Pin 2 is listed here as 5 V DC because that is what the ArduShop table says. Pow
 
 Pin 9 in the examples below goes to a passive buzzer module's I/O pin. Why that has to be a passive module, and how to build the same beep from a bare buzzer, is in [E2100-BEEP-CIRCUIT.md](E2100-BEEP-CIRCUIT.md).
 
+Pin 12 in the examples below goes to a microswitch. How a Raspberry Pi switches that same pin from software is in [E2100-TRIGGER-CIRCUIT.md](E2100-TRIGGER-CIRCUIT.md).
+
 ## Connection example 1: USB-TTL converter
 
 Parts:
