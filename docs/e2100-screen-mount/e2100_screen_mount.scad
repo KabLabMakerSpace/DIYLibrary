@@ -1,9 +1,16 @@
-// E2100 scan engine mount for a 7" Raspberry Pi DSI touch screen  (v4, portrait)
+// E2100 scan engine mount for a 7" Raspberry Pi DSI touch screen  (v5, portrait)
 // -----------------------------------------------------------------------------
 // The screen stands in PORTRAIT, so the mount sits on the SHORT edge.
 // A bar on that edge screws into the two threaded mounting points on the
-// back of the screen at that end. A cradle on top holds the E2100 with its
-// window pointing DOWN 45 degrees (adjustable), toward the person in front.
+// back of the screen at that end, near its two ends. The flat top covers the
+// whole top edge of the screen, front to back. A cradle at the FRONT edge
+// holds the E2100 with its window pointing DOWN 60 degrees (adjustable),
+// toward the person in front.
+//
+// v5: 15 mm deep for the Raspberry Pi Touch Display 2 (7"), still 100 mm
+// wide; screw holes moved out near the ends of the bar; cradle moved to the front edge
+// and tilted 60 degrees; the roof is now two rails with an opening between
+// them, so the roof needs no support at the steeper angle.
 //
 // v4: the cradle opens at the BACK, not on top. Drop the scanner in from
 // behind, window first. It rests on a window frame (side lips, a sill and a
@@ -17,8 +24,8 @@
 //
 // PRINTING: the exported STL lies on its back plate (the flat face that
 // touches nothing goes on the bed). No supports needed; the steepest
-// overhangs (the roof and the window frame) are at the tilt angle
-// (45 degrees by default). PLA or PETG, 0.2 mm layers, 3+ walls, 20%+ infill.
+// overhangs are the short roof rails and the top edge of the window, and the
+// wedge under the cradle is kept to 45 degrees or less. PLA or PETG, 0.2 mm layers, 3+ walls, 20%+ infill.
 // Screws go in from behind, through the back plate, into the threaded points.
 //
 // Axes (as designed, before the print rotation):
@@ -29,11 +36,12 @@
 // ALL NUMBERS MARKED (MEASURE) ARE ESTIMATES. Check them with calipers.
 
 /* [Screen (portrait) and its mounting points] */
-mount_w       = 100;   // (MEASURE) width of the screen's short edge; the bar is made this wide
-hole_dx       = 80;    // (MEASURE) centre-to-centre spacing of the two threaded points on this edge
-hole_from_top = 5;     // (MEASURE) how far those points' centres are below this edge
-post_depth    = 7.0;   // (MEASURE) front of the glass to the face of the threaded points
-                       //   (if the points are flush with the back, this is the screen thickness)
+mount_w       = 100;   // width of the bar along the screen's short top edge
+hole_from_side = 6;    // (MEASURE) how far each screw hole's centre is in from the end of the bar
+hole_from_top = 5;     // (MEASURE) how far the holes' centres are below this edge
+post_depth    = 15.0;  // (MEASURE) front of the glass to the face the back plate screws to
+                       //   (15 mm is the Touch Display 2's listed thickness, so this
+                       //   assumes the screw points are flush with its back)
 screw_d       = 2.5;   // (MEASURE) screw size: 2.5 for M2.5, 3 for M3
 hole_clear    = 0.3;   // extra hole size so the screw passes freely
 head_d        = 5.0;   // screw head diameter, for the optional recess
@@ -55,12 +63,14 @@ sc_w  = 28.6;  // (MEASURE) scanner width, side to side
 sc_d  = 13.0;  // (MEASURE) scanner depth, window face to back (cable end)
 sc_h  = 12.6;  // (MEASURE) scanner height
 sc_clear = 0.3; // clearance on each side of the pocket
-tilt  = 45;    // degrees the window points down (0 = straight ahead)
+tilt  = 60;    // degrees the window points down (0 = straight ahead)
 cradle_x = 0;  // cradle position along the bar (0 = centred)
+cradle_front_y = 0; // where the bottom of the window frame sits: 0 = the front of the glass
 
 /* [Cradle walls and window frame] */
 side_wall = 2.5; // left and right walls
 roof_t    = 2.0; // roof over the scanner (the forward-up face)
+roof_rail_w = 2.5; // the roof is two rails this wide, open between them
 floor_t   = 2.0; // floor under the scanner (the back-down face)
 win_lip_w = 2.0; // how far each side lip covers the scanner's window face
 win_lip_d = 1.5; // thickness of the window frame
@@ -79,9 +89,17 @@ ph = sc_h + 2*sc_clear;
 box_w = pw + 2*side_wall;            // cradle outer size, in its own tilted frame
 box_d = win_lip_d + pd;              // open at the back (no back wall)
 box_h = floor_t + ph + roof_t;
-// place the tilted cradle so its back-bottom corner is flush with the back face
-piv_y = back_y1 - box_d*cos(tilt);
+// the bottom of the window frame sits at the front edge of the bar
+piv_y = cradle_front_y;
 piv_z = bridge_t;
+// back-bottom corner of the tilted cradle
+bb_y = piv_y + box_d*cos(tilt);
+bb_z = piv_z + box_d*sin(tilt);
+// the wedge under the cradle rises up the back face first, so its sloped
+// face is no flatter than 45 degrees when printed on the back plate
+wedge_z = max(piv_z, bb_z - (back_y1 - bb_y)) + 0.5;
+hole_dx = mount_w - 2*hole_from_side;
+assert(bb_y < back_y1, "the cradle sticks out behind the back plate; reduce tilt or move it forward");
 bar_y0 = min(front_lip ? -lip_t : 0, piv_y);
 hole_d = screw_d + hole_clear;
 
@@ -108,6 +126,7 @@ module cradle_solid() {
     hull() {
         tilted() translate([-box_w/2, 0, 0]) cube([box_w, box_d, box_h]);
         translate([cradle_x - box_w/2, piv_y, piv_z - eps]) cube([box_w, back_y1 - piv_y, eps]);
+        translate([cradle_x - box_w/2, back_y1 - eps, piv_z - eps]) cube([box_w, eps, wedge_z - piv_z + eps]);
     }
 }
 
@@ -118,6 +137,10 @@ module cradle_cuts() {
         // window opening inside the frame: side lips, sill and top lip
         translate([-pw/2 + win_lip_w, -1, floor_t + win_sill])
             cube([pw - 2*win_lip_w, win_lip_d + 1 + eps, ph - win_sill - win_top]);
+        // opening in the roof between the two rails (narrower than the
+        // scanner, so it can't drop in through the top)
+        translate([-pw/2 + roof_rail_w, win_lip_d, floor_t + ph - eps])
+            cube([pw - 2*roof_rail_w, pd + 20, roof_t + 1]);
     }
 }
 
