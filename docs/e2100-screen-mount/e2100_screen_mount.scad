@@ -7,8 +7,8 @@
 // holds the E2100 with its window pointing DOWN 60 degrees (adjustable),
 // toward the person in front.
 //
-// v5: sized for the Raspberry Pi Touch Display 2 (7"), 120 mm wide and 15 mm
-// deep; screw holes moved out near the ends; cradle moved to the front edge
+// v5: 15 mm deep for the Raspberry Pi Touch Display 2 (7"), still 100 mm
+// wide; screw holes moved out near the ends of the bar; cradle moved to the front edge
 // and tilted 60 degrees; the roof is now two rails with an opening between
 // them, so the roof needs no support at the steeper angle.
 //
@@ -36,8 +36,7 @@
 // ALL NUMBERS MARKED (MEASURE) ARE ESTIMATES. Check them with calipers.
 
 /* [Screen (portrait) and its mounting points] */
-mount_w       = 120;   // (MEASURE) width of the screen's short edge; the bar is made this wide
-                       //   (Touch Display 2, 7": 120 mm per Raspberry Pi's outline size)
+mount_w       = 100;   // width of the bar along the screen's short top edge
 hole_from_side = 6;    // (MEASURE) how far each screw hole's centre is in from the end of the bar
 hole_from_top = 5;     // (MEASURE) how far the holes' centres are below this edge
 post_depth    = 15.0;  // (MEASURE) front of the glass to the face the back plate screws to
