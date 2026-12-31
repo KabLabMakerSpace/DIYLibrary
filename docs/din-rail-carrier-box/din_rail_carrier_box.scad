@@ -49,8 +49,8 @@ pull_out    = 0;            // assembly: how far the carriers are pulled out (pi
 /* [Box] */
 n_slots  = 7;     // number of groove pairs (odd keeps the clip screws between them)
 pitch    = 10;    // spacing of the groove pairs, bottom to top
-inner_h  = 54;    // inside width between the side walls (across a carrier)
-inner_d  = 36;    // inside depth, back wall to open front
+inner_h  = 26;    // inside width between the side walls (across a carrier)
+inner_d  = 58;    // inside depth, back wall to open front
 wall_s   = 2.5;   // top and bottom walls
 wall_tb  = 3.5;   // side walls (the grooves are cut into these)
 back_t   = 3;     // back wall
@@ -84,7 +84,7 @@ clip_screw_x = [-5, 5]; // screw heights on the box (the clip's own x), between 
 /* [Carriers] */
 tab_len  = 10;    // how far a carrier sticks out of the front, to grip it
 finger_d = 7;     // finger hole in the tab
-label_size = 3.6; // engraved label on the tab
+label_size = 1.8; // engraved label on the tab
 label_depth = 0.6;
 standoff_d = 6;   // screw standoffs for boards with mounting holes
 standoff_h = 4;
@@ -103,8 +103,9 @@ module_gap = 0.5; // minimum air between a module and the carrier above
 // rails from the left and stops on a bar, "none" = plain card.
 modules = [
   // LM2596 buck module: 43 x 21 x 13 mm, two M3 holes at opposite corners.
+  // Turned so the 21 mm side is across the carrier and the 43 mm side is front to back.
   // (MEASURE) hole positions are a guess (30 x 16 mm apart).
-  ["lm2596", "LM2596", 21, 43, 11.4, "holes", [[2.5, 6.5], [18.5, 36.5]]],
+  ["lm2596", "LM2596", 43, 21, 11.4, "holes", [[6.5, 2.5], [36.5, 18.5]]],
   // 3-pin passive buzzer module (KY-006 style): about 19 x 15 mm, no holes.
   // (MEASURE) board size and the height of the buzzer can.
   ["buzzer", "BUZZER", 15, 19, 10, "rails", []],
@@ -128,7 +129,7 @@ card_d  = inner_d;                // carrier depth inside the box
 card_h  = inner_h + 2*(g_side - side_play);   // carrier width across
 slot_x  = [for (i = [0 : n_slots - 1]) -inner_w/2 + pitch*(i + 0.5)];  // groove centres
 vent_x  = [for (k = [1 : n_slots - 1]) -inner_w/2 + pitch*k];
-vent_z  = [-16, 0, 16];           // vents in the top and bottom walls
+vent_z  = [-8, 0, 8];             // vents in the top and bottom walls
 
 function mod(name) = modules[search([name], modules)[0]];
 function mount_height(m) =
@@ -261,8 +262,8 @@ module card_2d() {
         }
         // notches in both side edges for the catch bumps
         for (z = [-eps, card_h - notch_d]) translate([notch_y - 2.5, z]) square([5, notch_d + eps]);
-        // finger hole
-        translate([card_d + tab_len/2 - 0.5, card_z_in0 + inner_h - 4 - finger_d/2 - 2]) circle(d = finger_d);
+        // finger hole, toward the right of the narrower tab so the label still fits
+        translate([card_d + tab_len/2 - 0.5, card_z_in0 + inner_h - 4 - finger_d/2 - 1.5]) circle(d = finger_d);
     }
 }
 
@@ -311,7 +312,7 @@ module edge_rails(m) {
 
 module label(m) {
     if (len(m[1]) > 0)
-        translate([card_t - label_depth, card_d + tab_len/2 - 0.5, card_z_in0 + inner_h/2 + 4])
+        translate([card_t - label_depth, card_d + tab_len/2 - 0.5, card_z_in0 + 9.4])
             rotate([90, 0, 90]) linear_extrude(label_depth + 1)
                 rotate(90) text(m[1], size = label_size, halign = "center", valign = "center",
                                 font = "Liberation Sans:style=Bold");

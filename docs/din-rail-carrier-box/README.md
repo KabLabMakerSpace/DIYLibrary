@@ -14,7 +14,7 @@ A 3D printable box that clips onto a standard 35 mm (TS35) DIN rail. It stands t
 
 | File | What it is | Print it |
 | --- | --- | --- |
-| [din_rail_box.stl](din_rail_box.stl) | The box, 61 mm wide along the rail and 75 mm tall, 7 shelf positions | On its back, open front up |
+| [din_rail_box.stl](din_rail_box.stl) | The box, 26 mm inside width (33 mm outside) along the rail and 75 mm tall, 7 shelf positions | On its back, open front up |
 | [din_rail_clip.stl](din_rail_clip.stl) | The DIN rail clip | On its side, as exported |
 | [carrier_lm2596.stl](carrier_lm2596.stl) | Carrier for the LM2596 buck regulator | Flat, standoffs up |
 | [carrier_buzzer.stl](carrier_buzzer.stl) | Carrier for the passive buzzer module | Flat, rails up |
@@ -34,9 +34,11 @@ None of the parts need supports. PETG is the better choice for the clip, because
 
 The shelf positions are 10 mm apart. A carrier with its module needs two of them (its own and an empty one above it), so the box takes up to three of these carriers. The top position can only take a blank carrier. Wires come out of the open front between the carriers. Vent slots in the side walls and in the top and bottom let the regulator's heat rise out.
 
-The box stands 65 mm out from the wall, and the carrier tabs add 10 mm.
+The box is 26 mm wide inside, between the side walls, so a carrier can hold a board up to about 25 mm across. That covers most small Arduino and Raspberry Pi breakout modules. The outside of the box is 33 mm along the rail. The carriers use the same groove clearances as before, so they still slide into the box. The finger hole and label sit side by side on the narrower tab.
 
-Version history: v1 (PR 31) was wide along the rail, with the carriers standing upright side by side. v2 (this one) turns the box 90 degrees on the clip so it stands tall and the carriers stack as shelves.
+The box stands 87 mm out from the wall, and the carrier tabs add 10 mm.
+
+Version history: v1 (PR 31) was wide along the rail, with the carriers standing upright side by side. v2 (PR 32) turns the box 90 degrees on the clip so it stands tall and the carriers stack as shelves. v3 (this one) narrows the inside width to 26 mm, turns the LM2596 so its 21 mm side is across the carrier, and deepens the box so that board still fits.
 
 ## Measure before printing
 
@@ -44,7 +46,7 @@ The repo doesn't give sizes for these modules, so the carrier sizes come from co
 
 | Variable | Default | What to measure |
 | --- | --- | --- |
-| LM2596 entry in `modules` | 21 x 43 mm, holes at [2.5, 6.5] and [18.5, 36.5] | Board depth (front to back) and width, and where its two holes sit from the board's back right corner. The hole positions are a guess (30 x 16 mm apart, at opposite corners) |
+| LM2596 entry in `modules` | 43 x 21 mm, holes at [6.5, 2.5] and [36.5, 18.5] | Board depth (front to back) and width, and where its two holes sit from the board's back right corner. The board is turned so its 21 mm side is across the carrier. The hole positions are a guess (30 x 16 mm apart, at opposite corners) |
 | buzzer entry in `modules` | 15 x 19 mm, 10 mm tall | Board width (the edges that go into the rails) and length, and the height of the buzzer can |
 | `pcb_t` | 1.6 | Board thickness, for the buzzer rails |
 | `rail_h` | 7.5 | Depth of your rail (7.5 or 15 mm) |
