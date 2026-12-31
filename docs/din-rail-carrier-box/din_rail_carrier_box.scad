@@ -1,23 +1,30 @@
-// DIN rail carrier box  (v1)
+// DIN rail carrier box  (v2, standing vertical)
 // -----------------------------------------------------------------------------
-// A small card cage that clips onto a standard 35 mm (TS35) DIN rail. Carriers
-// are thin cards that slide into grooves in the top and bottom walls from the
-// open front. Each carrier holds one module: the LM2596 power regulator, the
-// 3-pin passive buzzer module, or anything else you add to the module table.
+// A small box that clips onto a standard 35 mm (TS35) DIN rail. It stands tall
+// on the rail: carriers are flat shelves that slide in from the open front on
+// grooves in the two side walls, one above the other. Each carrier holds one
+// module on its top face: the LM2596 power regulator, the 3-pin passive buzzer
+// module, or anything else you add to the module table.
 //
-// Four printed parts:
-//   box      - the card cage. Prints on its back, open front up, no supports.
+// v2: the box is turned 90 degrees on the clip, so it is tall and narrow along
+// the rail and the carriers stack vertically instead of standing side by side.
+// The catches were reworked so gravity holds the carriers and the buzzer board.
+// v1 (PR 31) had the box wide along the rail with upright cards.
+//
+// Printed parts:
+//   box      - prints on its back, open front up, no supports.
 //   clip     - the DIN rail clip. Screws to the back of the box with two
 //              M3 x 12 screws from inside. Prints on its side, no supports.
 //   carrier  - one per module (set `module_name`). Prints flat, no supports.
 //
-// The grooves are `pitch` apart. A carrier sits in one groove, and its module
-// faces to the right (+X). A module taller than one pitch simply leaves the
-// next groove(s) empty; `slots_needed()` below works out how many.
+// The grooves are `pitch` apart. A carrier sits in one pair of grooves with
+// its module on top. A module taller than one pitch leaves the groove pair(s)
+// above it empty; `slots_needed()` works out how many.
 //
-// A carrier is held by a small bump near the front of each bottom groove: push
-// the card in until it touches the back, and it drops into the notch in its
-// bottom edge. Lift the front tab a little and pull to take it out.
+// Each groove has a small bump on its floor near the front. Push a carrier in
+// until it touches the back: it rides over the bumps and drops so the bumps sit
+// in the notches in its side edges. Lift the front tab a little and pull to
+// take it out.
 //
 // Clip: hook the fixed side (top) over the top edge of the rail, then press
 // the bottom onto the rail until the spring latch clicks. To take it off, put
@@ -26,6 +33,9 @@
 //
 // Axes (assembly): X = along the rail (centred), Y = out from the wall
 // (the wall is at y = 0), Z = up (the rail's centre line is at z = 0).
+// The box is modelled as a "cage" first and then turned onto the clip:
+// cage x = the stacking direction (becomes Z, up), cage z = across the
+// carriers (becomes -X), cage y = Y.
 //
 // NUMBERS MARKED (MEASURE) ARE GUESSES OR STANDARD SIZES. Check them with
 // calipers before printing.
@@ -37,20 +47,20 @@ show_rail   = true;         // ghost DIN rail in the assembly (picture only)
 pull_out    = 0;            // assembly: how far the carriers are pulled out (picture only)
 
 /* [Box] */
-n_slots  = 7;     // number of grooves (odd keeps the clip screws between grooves)
-pitch    = 10;    // groove spacing along the rail
-inner_h  = 54;    // inside height, bottom wall to top wall
+n_slots  = 7;     // number of groove pairs (odd keeps the clip screws between them)
+pitch    = 10;    // spacing of the groove pairs, bottom to top
+inner_h  = 54;    // inside width between the side walls (across a carrier)
 inner_d  = 36;    // inside depth, back wall to open front
-wall_s   = 2.5;   // side walls
-wall_tb  = 3.5;   // top and bottom walls (the grooves are cut into these)
+wall_s   = 2.5;   // top and bottom walls
+wall_tb  = 3.5;   // side walls (the grooves are cut into these)
 back_t   = 3;     // back wall
 card_t   = 2;     // carrier thickness
-card_play = 0.25; // play each side of a carrier in its groove
-g_bot    = 1.5;   // bottom groove depth
-g_top    = 2.2;   // top groove depth (deeper, so a card can lift over the bump)
-bump_h   = 0.6;   // detent bump height in the bottom groove
-bump_from_front = 5; // detent bump position, measured in from the open front
-vent_w   = 3;     // vent slots in the top and bottom walls between grooves
+card_play = 0.25; // play above and below a carrier in its groove
+g_side   = 2.0;   // groove depth into each side wall
+side_play = 0.4;  // play between a carrier's edge and the bottom of each groove
+bump_h   = 0.6;   // catch bump height on each groove floor
+bump_from_front = 5; // catch bump position, measured in from the open front
+vent_w   = 3;     // vent slots
 screw_d  = 3.4;   // clearance for the M3 screws that hold the clip
 
 /* [DIN rail clip (TS35)] */
@@ -69,7 +79,7 @@ pry_gap    = 3.0;  // screwdriver slot beside the latch
 flex_gap   = 3.0;  // room for the latch to bend outward
 pilot_d    = 2.6;  // pilot hole for M3 screws threading into the clip
 pilot_depth = 11;  // how deep those holes go
-clip_screw_x = [-8, 12]; // screw positions across the rail (in the clip's own x)
+clip_screw_x = [-5, 5]; // screw heights on the box (the clip's own x), between shelves
 
 /* [Carriers] */
 tab_len  = 10;    // how far a carrier sticks out of the front, to grip it
@@ -81,14 +91,16 @@ standoff_h = 4;
 board_pilot = 2.5;// pilot for M3 self-tapping screws into the standoffs (2.2 for M2.5)
 rail_raise = 3;   // boards held by edge rails sit this far off the card (solder joints)
 pcb_t      = 1.6; // (MEASURE) circuit board thickness
-module_gap = 0.5; // minimum air between a module and the next carrier
+catch_h    = 0.3; // small ramp at the open end of the buzzer rails
+module_gap = 0.5; // minimum air between a module and the carrier above
 
 // Module table. One entry per module:
-// [name, label, board width (across the card, along Y), board length (up the
-//  card, along Z), height above the board incl. parts, mount type, holes]
-// Mount types: "holes" = screw standoffs at `holes` ([across, up] from the
-// board's back-bottom corner), "rails" = the board slides down into two grooved
-// rails from the top, "none" = plain card.
+// [name, label, board width (front to back on the carrier), board length
+//  (across the carrier, left to right), height above the board incl. parts,
+//  mount type, holes]
+// Mount types: "holes" = screw standoffs at `holes` ([front-back, across] from
+// the board's back-right corner), "rails" = the board slides into two grooved
+// rails from the left and stops on a bar, "none" = plain card.
 modules = [
   // LM2596 buck module: 43 x 21 x 13 mm, two M3 holes at opposite corners.
   // (MEASURE) hole positions are a guess (30 x 16 mm apart).
@@ -102,34 +114,39 @@ modules = [
 $fn = 48;
 eps = 0.01;
 
-// ---------- derived sizes ----------
-inner_w = n_slots * pitch;
+// ---------- derived sizes (cage frame) ----------
+inner_w = n_slots * pitch;        // inside height of the box (stacking direction)
 outer_w = inner_w + 2*wall_s;
 outer_h = inner_h + 2*wall_tb;
 y_back  = clip_depth;             // back face of the box
 y_in    = y_back + back_t;        // inside face of the back wall
 y_front = y_in + inner_d;         // open front
-z_in0   = -inner_h/2;             // inside of the bottom wall
-z_in1   =  inner_h/2;             // inside of the top wall
-g_w     = card_t + 2*card_play;   // groove width
+z_in0   = -inner_h/2;             // inside of one side wall
+z_in1   =  inner_h/2;             // inside of the other side wall
+g_w     = card_t + 2*card_play + bump_h;  // groove height: room to lift over the bump
 card_d  = inner_d;                // carrier depth inside the box
-card_h  = inner_h + g_bot + g_top - (bump_h + 0.4);
-slot_x  = [for (i = [0 : n_slots - 1]) -inner_w/2 + pitch*(i + 0.5)];
+card_h  = inner_h + 2*(g_side - side_play);   // carrier width across
+slot_x  = [for (i = [0 : n_slots - 1]) -inner_w/2 + pitch*(i + 0.5)];  // groove centres
 vent_x  = [for (k = [1 : n_slots - 1]) -inner_w/2 + pitch*k];
+vent_z  = [-16, 0, 16];           // vents in the top and bottom walls
 
 function mod(name) = modules[search([name], modules)[0]];
 function mount_height(m) =
     m[5] == "holes" ? standoff_h + pcb_t + m[4] :
     m[5] == "rails" ? rail_raise + pcb_t + m[4] : 0;
-// grooves a carrier with this module takes up (its own plus the empty ones)
+// groove pairs a carrier with this module takes up (its own plus the empty ones above)
 function slots_needed(m) = max(1, ceil((card_t + mount_height(m) + module_gap) / pitch));
 
-echo(str("Box outside: ", outer_w, " wide x ", outer_h, " high x ", y_front, " deep from the wall (+", tab_len, " mm carrier tabs)"));
+echo(str("Box outside: ", outer_h, " wide along the rail x ", outer_w, " high x ", y_front,
+         " deep from the wall (+", tab_len, " mm carrier tabs)"));
 for (m = modules) if (m[0] != "blank")
-    echo(str(m[0], ": ", mount_height(m), " mm tall on its carrier, takes ", slots_needed(m), " groove(s)"));
+    echo(str(m[0], ": ", mount_height(m), " mm tall on its carrier, takes ", slots_needed(m), " groove pair(s)"));
 
-assert(n_slots % 2 == 1, "use an odd n_slots so the clip screws sit between grooves");
+assert(n_slots % 2 == 1, "use an odd n_slots so the clip screws sit between shelves");
 assert(card_h > 0);
+
+// cage frame -> assembly: cage x (stacking) becomes Z (up), cage z becomes -X
+module cage_to_assembly() { rotate([0, -90, 0]) children(); }
 
 // ---------- DIN rail clip, 2D profile: x across the rail, y out from the wall ----------
 fw      = rail_w/2;
@@ -162,6 +179,9 @@ module latch_lip_2d() {
              [-in_x + lip_reach, lip_y1], [-in_x - eps, lip_y1]]);
 }
 
+// screw positions in the clip's own (x, z); z = pitch/2 either side of centre
+function clip_screws() = [[clip_screw_x[0], clip_w/2 + pitch/2], [clip_screw_x[1], clip_w/2 - pitch/2]];
+
 // The clip in its print orientation: z = along the rail, up off the bed.
 module clip() {
     difference() {
@@ -173,66 +193,74 @@ module clip() {
             rotate([90, 0, 0]) cylinder(d = pilot_d, h = pilot_depth);
     }
 }
-// screw positions in the clip's own (x, z); z = pitch/2 either side of centre
-function clip_screws() = [[clip_screw_x[0], clip_w/2 + pitch/2], [clip_screw_x[1], clip_w/2 - pitch/2]];
 
 // clip coordinates -> assembly: X = -(z - clip_w/2), Y = y, Z = x
 module clip_to_assembly() {
     multmatrix([[0, 0, -1, clip_w/2], [0, 1, 0, 0], [1, 0, 0, 0], [0, 0, 0, 1]]) children();
 }
 
-// ---------- box ----------
+// ---------- box (built in the cage frame) ----------
 module groove_cut(x, top) {
-    z0 = top ? z_in1 - eps : z_in0 - g_bot;
-    h  = top ? g_top + eps : g_bot + eps;
-    translate([x - g_w/2, y_in - eps, z0]) cube([g_w, inner_d + 1, h]);
-    // flared mouth at the front so a card finds its groove
+    z0 = top ? z_in1 - eps : z_in0 - g_side;
+    h  = g_side + eps;
+    x0 = x - g_w/2;
+    translate([x0, y_in - eps, z0]) cube([g_w, inner_d + 1, h]);
+    // flared mouth at the front so a carrier finds its grooves
     hull() {
-        translate([x - g_w/2, y_front - 3, z0]) cube([g_w, eps, h]);
-        translate([x - g_w/2 - 0.8, y_front, z0]) cube([g_w + 1.6, 1, h]);
+        translate([x0, y_front - 3, z0]) cube([g_w, eps, h]);
+        translate([x0 - 0.8, y_front, z0]) cube([g_w + 1.6, 1, h]);
     }
 }
-module bump(x) {
-    // detent ramp on the floor of a bottom groove
+module bump(x, top) {
+    // catch ramp on the floor of a groove (its lower face, cage -x)
     yc = y_front - bump_from_front;
-    translate([x - g_w/2 - eps, 0, 0]) rotate([90, 0, 90]) linear_extrude(g_w + 2*eps)
-        polygon([[yc - 2, z_in0 - g_bot - eps], [yc + 2, z_in0 - g_bot - eps],
-                 [yc + 0.6, z_in0 - g_bot + bump_h], [yc - 0.6, z_in0 - g_bot + bump_h]]);
+    x0 = x - g_w/2;
+    z0 = top ? z_in1 - eps : z_in0 - g_side - eps;
+    translate([0, 0, z0]) linear_extrude(g_side + 2*eps)
+        polygon([[x0 - eps, yc - 2], [x0 - eps, yc + 2], [x0 + bump_h, yc + 0.6], [x0 + bump_h, yc - 0.6]]);
 }
-module box() {
+module box_body() {
     difference() {
         translate([-outer_w/2, y_back, -outer_h/2]) cube([outer_w, back_t + inner_d, outer_h]);
         // inside
         translate([-inner_w/2, y_in, z_in0]) cube([inner_w, inner_d + 1, inner_h]);
         for (x = slot_x) { groove_cut(x, false); groove_cut(x, true); }
-        // vents between grooves, top and bottom
+        // vents in the side walls between grooves
         for (x = vent_x) translate([x - vent_w/2, y_in + 4, -outer_h/2 - 1]) cube([vent_w, inner_d - 8, outer_h + 2]);
-        // clip screws through the back
+        // vents in the top and bottom walls, so warm air can rise through
+        for (z = vent_z) translate([-outer_w/2 - 1, y_in + 4, z - vent_w/2]) cube([outer_w + 2, inner_d - 8, vent_w]);
+    }
+    for (x = slot_x) { bump(x, false); bump(x, true); }
+}
+// the box in the assembly frame, with the holes for the clip screws
+module box() {
+    difference() {
+        cage_to_assembly() box_body();
         clip_to_assembly() for (s = clip_screws())
             translate([s[0], clip_depth - 1, s[1]]) rotate([-90, 0, 0]) cylinder(d = screw_d, h = back_t + 2);
     }
-    for (x = slot_x) bump(x);
 }
 
 // ---------- carrier ----------
-// Carrier coordinates: x = thickness (module on the +x face), y = from the
-// card's back edge toward the front, z = up from its bottom edge.
-card_z_in0 = g_bot;                 // box floor level on the card
+// Carrier coordinates: x = thickness (module on the +x face, which is the top
+// in the box), y = from the card's back edge toward the front, z = across.
+card_z_in0 = g_side - side_play;    // where the box's inside wall comes on the card
 board_yc   = card_d/2;              // module centred on the part inside the box
 board_zc   = card_z_in0 + inner_h/2;
 
 module card_2d() {
     r = 3;
     notch_y = card_d - bump_from_front;
+    notch_d = g_side - side_play + 0.5;  // a little deeper than the part in the groove
     difference() {
         union() {
             square([card_d, card_h]);
-            // front tab, inside the box opening's height
+            // front tab, inside the box opening's width
             translate([card_d - r, card_z_in0 + 2]) offset(r) offset(-r)
                 square([tab_len + r, inner_h - 4]);
         }
-        // detent notch for the bump
-        polygon([[notch_y - 2.6, -eps], [notch_y + 2.6, -eps], [notch_y + 1.0, bump_h + 0.3], [notch_y - 1.0, bump_h + 0.3]]);
+        // notches in both side edges for the catch bumps
+        for (z = [-eps, card_h - notch_d]) translate([notch_y - 2.5, z]) square([5, notch_d + eps]);
         // finger hole
         translate([card_d + tab_len/2 - 0.5, card_z_in0 + inner_h - 4 - finger_d/2 - 2]) circle(d = finger_d);
     }
@@ -247,17 +275,21 @@ module standoff_holes(m) {
         rotate([0, 90, 0]) cylinder(d = board_pilot, h = card_t + standoff_h + 2);
 }
 
-// Two rails, the board slides down between them from the top and stops on a bar.
+// Two rails; the board slides in between them from the open end and stops on a bar.
+// In the box the open end is on the left and the board lies flat, so its weight
+// keeps it behind the small catch ramp at the open end.
 module edge_rails(m) {
     w = m[2]; l = m[3];
     slot = pcb_t + 0.4;
     grip = 1.2;                  // how far the groove reaches past the board edge
     rail_wall = 1.6;
     top_z = rail_raise + slot + grip + 0.8;  // rail height off the card
+    edge = w/2 + 0.3;            // groove bottom, just past the board edge
+    z0 = board_zc - l/2 - 2;     // stop end
+    z1 = board_zc + l/2 + 3;     // open end (room for the catch past the board)
     for (s = [-1, 1]) {
-        // rail profile in the card's x-y plane, then run it up the card (z)
-        edge = w/2 + 0.3;        // groove bottom, just past the board edge
-        translate([0, board_yc, board_zc - l/2 - 2]) linear_extrude(l + 4)
+        // rail profile in the card's x-y plane, then run it along z
+        translate([0, board_yc, z0]) linear_extrude(z1 - z0)
             mirror([0, s < 0 ? 1 : 0])
                 polygon([[card_t - eps, edge + rail_wall], [card_t + top_z, edge + rail_wall],
                          [card_t + top_z, edge - grip],
@@ -266,18 +298,23 @@ module edge_rails(m) {
                          [card_t + rail_raise, edge],
                          [card_t + rail_raise, edge - grip],
                          [card_t - eps, edge - grip]]);
+        // catch ramp on the groove floor near the open end
+        translate([0, board_yc, 0]) mirror([0, s < 0 ? 1 : 0])
+            translate([card_t + rail_raise - eps, edge - grip, z1 - 1.2]) rotate([90, 0, 0]) mirror([0, 0, 1])
+                linear_extrude(grip + 0.3)
+                    polygon([[0, -1], [catch_h, -0.3], [catch_h, 0.3], [0, 1]]);
     }
-    // stop bar under the board
-    translate([card_t - eps, board_yc - w/2 - 0.3, board_zc - l/2 - 2])
+    // stop bar at the other end
+    translate([card_t - eps, board_yc - w/2 - 0.3, z0])
         cube([rail_raise + slot, w + 0.6, 2]);
 }
 
 module label(m) {
     if (len(m[1]) > 0)
-        translate([card_t - label_depth, card_d + tab_len/2 - 0.5, card_z_in0 + inner_h/2 - 6])
+        translate([card_t - label_depth, card_d + tab_len/2 - 0.5, card_z_in0 + inner_h/2 + 4])
             rotate([90, 0, 90]) linear_extrude(label_depth + 1)
                 rotate(90) text(m[1], size = label_size, halign = "center", valign = "center",
-                               font = "Liberation Sans:style=Bold");
+                                font = "Liberation Sans:style=Bold");
 }
 
 module carrier(name) {
@@ -303,18 +340,19 @@ module board_ghost(m) {
     }
 }
 
-// carrier placed in groove i of the box
+// carrier placed on groove pair i (0 = bottom), resting on the groove floors
 module carrier_in_slot(i, name) {
-    translate([slot_x[i] - card_t/2, y_in + pull_out, z_in0 - g_bot]) {
-        color("orange") carrier(name);
-        %board_ghost(mod(name));
-    }
+    cage_to_assembly()
+        translate([slot_x[i] - g_w/2, y_in + pull_out, z_in0 - g_side + side_play]) {
+            color("orange") carrier(name);
+            %board_ghost(mod(name));
+        }
 }
 
 // ---------- TS35 rail ghost ----------
 module rail_ghost() {
     // rail runs along X; profile in the Z-Y plane
-    color("silver", 0.6) translate([-outer_w/2 - 20, 0, 0]) rotate([90, 0, 90]) linear_extrude(outer_w + 40)
+    color("silver", 0.6) translate([-outer_h/2 - 20, 0, 0]) rotate([90, 0, 90]) linear_extrude(outer_h + 40)
         multmatrix([[0, 1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]) {
             translate([-fw + 4, 0]) square([2*fw - 8, rail_t]);
             for (s = [-1, 1]) translate([s > 0 ? fw - 4 - rail_t : -fw + 4, 0]) square([rail_t, rail_h]);
@@ -332,7 +370,7 @@ if (part == "assembly") {
 } else if (part == "box") {
     box();
 } else if (part == "box_print") {
-    translate([0, 0, -y_back]) rotate([90, 0, 0]) translate([0, 0, 0]) box();
+    translate([0, 0, -y_back]) rotate([90, 0, 0]) box();
 } else if (part == "clip" || part == "clip_print") {
     clip();
 } else if (part == "carrier") {
