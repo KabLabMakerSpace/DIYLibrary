@@ -1,20 +1,20 @@
 # DIN rail carrier box
 
-A 3D printable box that clips onto a standard 35 mm (TS35) DIN rail. Carriers are thin cards that slide into grooves in the top and bottom of the box from the open front, and each carrier holds one module. There are carriers for the LM2596 power regulator and for the 3-pin passive buzzer module (see [E2100-BEEP-CIRCUIT.md](../E2100-BEEP-CIRCUIT.md)), plus a blank one.
+A 3D printable box that clips onto a standard 35 mm (TS35) DIN rail. It stands tall on the rail. Carriers are flat shelves that slide in from the open front on grooves in the two side walls, one above the other, and each carrier holds one module on its top face. There are carriers for the LM2596 power regulator and for the 3-pin passive buzzer module (see [E2100-BEEP-CIRCUIT.md](../E2100-BEEP-CIRCUIT.md)), plus a blank one.
 
-![The box on a DIN rail, with the buzzer carrier and the LM2596 carrier pulled part way out of the open front](preview_assembly.png)
+![The box standing tall on a DIN rail, with the buzzer carrier and the LM2596 carrier stacked one above the other and pulled part way out of the open front](preview_assembly.png)
 
-![Side view: the clip hooks over the top edge of the rail, the spring latch holds the bottom edge, and the carrier tab sticks out of the front](preview_side.png)
+![Side view: the clip hooks over the top edge of the rail, the spring latch holds the bottom edge, and the shelves stack from the bottom of the box to the top](preview_side.png)
 
 ![The LM2596 carrier with its two screw standoffs and the finger hole and label on its tab](preview_carrier_lm2596.png)
 
-![The buzzer carrier: the board slides down between the two rails from the top and stops on the bar at the bottom](preview_carrier_buzzer.png)
+![The buzzer carrier: the board slides in between the two rails from the open end and stops on the bar at the other end](preview_carrier_buzzer.png)
 
 ## Files
 
 | File | What it is | Print it |
 | --- | --- | --- |
-| [din_rail_box.stl](din_rail_box.stl) | The box (card cage), 75 x 61 mm, 7 grooves | On its back, open front up |
+| [din_rail_box.stl](din_rail_box.stl) | The box, 61 mm wide along the rail and 75 mm tall, 7 shelf positions | On its back, open front up |
 | [din_rail_clip.stl](din_rail_clip.stl) | The DIN rail clip | On its side, as exported |
 | [carrier_lm2596.stl](carrier_lm2596.stl) | Carrier for the LM2596 buck regulator | Flat, standoffs up |
 | [carrier_buzzer.stl](carrier_buzzer.stl) | Carrier for the passive buzzer module | Flat, rails up |
@@ -29,12 +29,14 @@ None of the parts need supports. PETG is the better choice for the clip, because
 2. Hook the top of the clip over the top edge of the rail, then press the bottom onto the rail until the latch clicks. To take it off, put a small flat screwdriver into the slot beside the latch from the side of the clip, lever the latch down and tilt the box off.
 3. Fit each module to its carrier:
    - **LM2596**: two M3 screws (6 mm) through the board's corner holes into the standoffs.
-   - **Buzzer**: slide the board down between the two rails from the top until it sits on the bar at the bottom. Put the header end at the top.
-4. Slide a carrier into any groove from the front, module facing right, and push until it touches the back. It lifts over a small bump near the front and drops into place. To take it out, lift the tab a little and pull.
+   - **Buzzer**: slide the board in between the two rails from the open end until it stops on the bar at the other end. It rides over a small ramp at the open end, and in the box its own weight keeps it behind that ramp. Put the header end at the open end.
+4. Slide a carrier onto any pair of grooves from the front, module on top, and push until it touches the back. It lifts over a small bump in each groove near the front and drops into place. To take it out, lift the tab a little and pull.
 
-The grooves are 10 mm apart. A carrier with its module needs two grooves (its own and an empty one to its right), so the box takes up to three of these carriers. The last groove on the right can only take a blank carrier. Wires come out of the open front between the carriers. Vent slots in the top and bottom let the regulator's heat out.
+The shelf positions are 10 mm apart. A carrier with its module needs two of them (its own and an empty one above it), so the box takes up to three of these carriers. The top position can only take a blank carrier. Wires come out of the open front between the carriers. Vent slots in the side walls and in the top and bottom let the regulator's heat rise out.
 
 The box stands 65 mm out from the wall, and the carrier tabs add 10 mm.
+
+Version history: v1 (PR 31) was wide along the rail, with the carriers standing upright side by side. v2 (this one) turns the box 90 degrees on the clip so it stands tall and the carriers stack as shelves.
 
 ## Measure before printing
 
@@ -42,12 +44,12 @@ The repo doesn't give sizes for these modules, so the carrier sizes come from co
 
 | Variable | Default | What to measure |
 | --- | --- | --- |
-| LM2596 entry in `modules` | 21 x 43 mm, holes at [2.5, 6.5] and [18.5, 36.5] | Board width and length, and where its two holes sit from the corner that faces the back and bottom. The hole positions are a guess (30 x 16 mm apart, at opposite corners) |
-| buzzer entry in `modules` | 15 x 19 mm, 10 mm tall | Board width (the edge that goes into the rails) and length, and the height of the buzzer can |
+| LM2596 entry in `modules` | 21 x 43 mm, holes at [2.5, 6.5] and [18.5, 36.5] | Board depth (front to back) and width, and where its two holes sit from the board's back right corner. The hole positions are a guess (30 x 16 mm apart, at opposite corners) |
+| buzzer entry in `modules` | 15 x 19 mm, 10 mm tall | Board width (the edges that go into the rails) and length, and the height of the buzzer can |
 | `pcb_t` | 1.6 | Board thickness, for the buzzer rails |
 | `rail_h` | 7.5 | Depth of your rail (7.5 or 15 mm) |
 | `board_pilot` | 2.5 | Pilot hole in the standoffs (2.5 for M3 screws, 2.2 for M2.5) |
 
-To add another module, add a line to `modules` with its board size, its height and either its hole positions (`"holes"`) or `"rails"` if it has no holes. Then set `part = "carrier_print"` and `module_name` to its name, press F6 and export the STL. The console prints how many grooves each module takes.
+To add another module, add a line to `modules` with its board size, its height and either its hole positions (`"holes"`) or `"rails"` if it has no holes. Then set `part = "carrier_print"` and `module_name` to its name, press F6 and export the STL. The console prints how many shelf positions each module takes.
 
 Before printing the whole set, print the clip on its own and try it on the rail. If the latch is too stiff or too loose, change `beam_t` (thickness of the spring) or `fit`.
