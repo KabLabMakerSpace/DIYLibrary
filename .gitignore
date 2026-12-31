@@ -435,3 +435,6 @@ appsettings.Production.json
 # Raspberry Pi deploy key. install.sh creates this on the device.
 deploy_key
 deploy_key.pub
+
+#3d print files
+*.Generated_Code
